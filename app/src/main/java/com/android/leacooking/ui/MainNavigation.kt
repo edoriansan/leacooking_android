@@ -3,6 +3,10 @@ package com.android.leacooking.ui
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +26,7 @@ import com.android.leacooking.ui.shared.topBar.SearchDialog
 import com.android.leacooking.ui.home.HomeScreen
 import com.android.leacooking.ui.recipe.RecipeScreen
 import com.android.leacooking.ui.recipes.RecipesScreen
+import com.android.leacooking.ui.recipes.add.AddRecipeScreen
 import com.android.leacooking.ui.recipes.search.RecipesSearchScreen
 import com.android.leacooking.ui.subcategories.SubCategoriesScreen
 
@@ -30,7 +35,8 @@ enum class Screen(val route: String) {
     SUBCATEGORIES("subcategories"),
     RECIPES("recipes"),
     RECIPE("recipe"),
-    RECIPE_SEARCH("recipes_search");
+    RECIPE_SEARCH("recipes_search"),
+    ADD_RECIPE("add_recipe");
 
     override fun toString(): String {
         return route
@@ -63,6 +69,19 @@ fun MainNavigation() {
                     }
                 }
             )
+        },
+
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    navController.navigate(Screen.ADD_RECIPE.route)
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Ajouter une recette"
+                )
+            }
         }
     ) { innerPadding ->
         NavHost(
@@ -102,6 +121,10 @@ fun MainNavigation() {
             composable("${Screen.RECIPE_SEARCH.route}/{query}") { backStackEntry ->
                 val query = backStackEntry.arguments?.getString("query") ?: ""
                 RecipesSearchScreen(query = query, navController = navController)
+            }
+
+            composable(Screen.ADD_RECIPE.route) {
+                AddRecipeScreen(navController = navController)
             }
         }
     }
