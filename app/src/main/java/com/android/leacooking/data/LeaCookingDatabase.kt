@@ -9,12 +9,16 @@ import com.android.leacooking.data.dao.RecipeDao
 import com.android.leacooking.data.dao.RecipeCategoryDao
 import com.android.leacooking.data.dao.RecipeIngredientDao
 import com.android.leacooking.data.dao.RecipeSubcategoryDao
+import com.android.leacooking.data.dao.SyncMetadataDao
+import com.android.leacooking.data.dao.SyncQueueDao
 import com.android.leacooking.data.model.custom.IngredientWithQuantity
 import com.android.leacooking.data.model.room.Recipe
 import com.android.leacooking.data.model.room.RecipeCategory
 import com.android.leacooking.data.model.room.Ingredient
 import com.android.leacooking.data.model.room.RecipeIngredient
 import com.android.leacooking.data.model.room.RecipeSubcategory
+import com.android.leacooking.data.model.room.SyncMetadataEntity
+import com.android.leacooking.data.model.room.SyncQueueEntity
 
 /**
  * Database class with a singleton Instance object.
@@ -25,12 +29,14 @@ import com.android.leacooking.data.model.room.RecipeSubcategory
         Ingredient::class,
         RecipeIngredient::class,
         RecipeCategory::class,
-        RecipeSubcategory::class
+        RecipeSubcategory::class,
+        SyncQueueEntity::class,
+        SyncMetadataEntity::class
     ],
     views = [
         IngredientWithQuantity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class LeaCookingDatabase : RoomDatabase() {
@@ -40,6 +46,8 @@ abstract class LeaCookingDatabase : RoomDatabase() {
     abstract fun recipeIngredientDao(): RecipeIngredientDao
     abstract fun categoryDao(): RecipeCategoryDao
     abstract fun recipeRecipeSubcategoryDao(): RecipeSubcategoryDao
+    abstract fun syncQueueDao(): SyncQueueDao
+    abstract fun syncMetadataDao(): SyncMetadataDao
 
     companion object {
         @Volatile

@@ -17,27 +17,35 @@ class RecipeViewModel @Inject constructor(
     private val recipeDao: RecipeDao
 ) : ViewModel() {
 
-    private val _recipe = MutableStateFlow<FullRecipe>(
-        FullRecipe(
-            recipe = Recipe(id = -1, title = "Recette non trouvée", recipeImg = "", parts = 0, recipeSubcategoryId = 0, description = ""),
-            ingredients = listOf()
-        )
-    )
+    private val _recipe = MutableStateFlow<FullRecipe>(notFoundRecipe())
     val recipe: StateFlow<FullRecipe> get() = _recipe
 
-    fun loadRecipe(recipeId: Long) {
+    fun loadRecipe(recipeId: String) {
         viewModelScope.launch {
             try {
                 val fullRecipe = recipeDao.getFullRecipe(recipeId)
                 Log.d("RecipeViewModel", "FullRecipe: $fullRecipe")
                 _recipe.value = fullRecipe
             } catch (e: Exception) {
-                _recipe.value = FullRecipe(
-                    recipe = Recipe(id = -1, title = "Recette non trouvée", recipeImg = "", parts = 0, recipeSubcategoryId = 0, description = ""),
-                    ingredients = listOf()
-                )
+                _recipe.value = notFoundRecipe()
             }
         }
     }
+
+    private fun notFoundRecipe(): FullRecipe = FullRecipe(
+        recipe = Recipe(
+            id = "",
+            title = "Recette non trouvée",
+            recipeImg = "",
+            parts = 0,
+            recipeSubcategoryId = "",
+            description = "",
+            createdAt = 0L,
+            updatedAt = 0L,
+            version = 0L,
+            deleted = false
+        ),
+        ingredients = listOf()
+    )
 }
 

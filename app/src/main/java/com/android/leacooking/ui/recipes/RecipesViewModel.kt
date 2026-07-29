@@ -24,7 +24,7 @@ class RecipesViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    fun loadRecipes(recipeSubcategoryId: Long) {
+    fun loadRecipes(recipeSubcategoryId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
             try {

@@ -21,7 +21,7 @@ class SubCategoriesViewModel @Inject constructor(
     private val _subCategories = MutableStateFlow<List<RecipeSubcategory>>(emptyList())
     val subCategories: StateFlow<List<RecipeSubcategory>> get() = _subCategories.asStateFlow()
 
-    fun loadSubCategories(recipeCategoryId: Long) {
+    fun loadSubCategories(recipeCategoryId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val result = recipeSubcategoryDao.getSubcategoriesByCategoryId(recipeCategoryId)
             withContext(Dispatchers.Main) {

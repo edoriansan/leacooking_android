@@ -6,7 +6,7 @@ import androidx.room.*
 data class Recipe(
     @PrimaryKey
     @ColumnInfo(name = "id")
-    val id: Long,
+    val id: String,
 
     @ColumnInfo(name = "title")
     val title: String,
@@ -21,5 +21,17 @@ data class Recipe(
     val description: String,
 
     @ColumnInfo(name = "id_subcategory")
-    val recipeSubcategoryId: Long
+    val recipeSubcategoryId: String,
+
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long,
+
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long,
+
+    @ColumnInfo(name = "version")
+    val version: Long,
+
+    @ColumnInfo(name = "deleted")
+    val deleted: Boolean
 )

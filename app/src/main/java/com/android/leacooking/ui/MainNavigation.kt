@@ -76,25 +76,25 @@ fun MainNavigation() {
 
             composable(
                 route = "${Screen.SUBCATEGORIES.route}/{categoryId}",
-                arguments = listOf(navArgument("categoryId") { type = NavType.LongType })
+                arguments = listOf(navArgument("categoryId") { type = NavType.StringType })
             ) { backStackEntry ->
-                val categoryId = backStackEntry.arguments?.getLong("categoryId")
+                val categoryId = backStackEntry.arguments?.getString("categoryId")
                     ?: error("categoryId manquant")
                 SubCategoriesScreen(categoryId = categoryId, navController = navController)
             }
 
             composable("${Screen.RECIPES.route}/{recipeSubcategoryId}",
-                arguments = listOf(navArgument("recipeSubcategoryId") { type = NavType.LongType })
+                arguments = listOf(navArgument("recipeSubcategoryId") { type = NavType.StringType })
             ) { backStackEntry ->
-                val recipeSubcategoryId = backStackEntry.arguments?.getLong("recipeSubcategoryId")
+                val recipeSubcategoryId = backStackEntry.arguments?.getString("recipeSubcategoryId")
                     ?: error("recipeSubcategoryId manquant")
                 RecipesScreen(recipeSubcategoryId = recipeSubcategoryId, navController = navController)
             }
 
             composable("${Screen.RECIPE.route}/{recipeId}",
-                arguments = listOf(navArgument("recipeId") { type = NavType.LongType })
+                arguments = listOf(navArgument("recipeId") { type = NavType.StringType })
             ) { backStackEntry ->
-                val recipeId = backStackEntry.arguments?.getLong("recipeId")
+                val recipeId = backStackEntry.arguments?.getString("recipeId")
                     ?: error("recipeId manquant")
                 RecipeScreen(recipeId = recipeId)
             }

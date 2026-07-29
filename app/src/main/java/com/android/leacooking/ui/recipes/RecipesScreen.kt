@@ -18,7 +18,7 @@ import com.android.leacooking.ui.utils.isLandscape
 @Composable
 fun RecipesScreen(
     modifier: Modifier = Modifier,
-    recipeSubcategoryId: Long,
+    recipeSubcategoryId: String,
     navController: NavController,
     viewModel: RecipesViewModel = hiltViewModel()
 ) {

@@ -28,7 +28,7 @@ import kotlin.collections.forEach
 @Composable
 fun RecipeScreen(
     modifier: Modifier = Modifier,
-    recipeId: Long,
+    recipeId: String,
     viewModel: RecipeViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(recipeId) {

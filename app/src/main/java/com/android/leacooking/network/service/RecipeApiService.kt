@@ -4,8 +4,14 @@ import com.android.leacooking.network.dto.IngredientDto
 import com.android.leacooking.network.dto.RecipeCategoryDto
 import com.android.leacooking.network.dto.RecipeDto
 import com.android.leacooking.network.dto.RecipeSubcategoryDto
+import com.android.leacooking.network.dto.sync.SyncPullResponseDto
+import com.android.leacooking.network.dto.sync.SyncPushRequestDto
+import com.android.leacooking.network.dto.sync.SyncPushResponseDto
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.Query
 
 interface ApiService {
     @GET("/api/ingredient")
@@ -19,4 +25,10 @@ interface ApiService {
 
     @GET("/api/subcategory")
     suspend fun getSubcategories(): Response<List<RecipeSubcategoryDto>>
+
+    @POST("/sync/push")
+    suspend fun push(@Body body: SyncPushRequestDto): Response<SyncPushResponseDto>
+
+    @GET("/sync/pull")
+    suspend fun pull(@Query("lastSyncDate") lastSyncDate: String?): Response<SyncPullResponseDto>
 }
