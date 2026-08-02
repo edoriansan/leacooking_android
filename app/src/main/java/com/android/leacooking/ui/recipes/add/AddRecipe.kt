@@ -1,40 +1,279 @@
 package com.android.leacooking.ui.recipes.add
 
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.android.leacooking.data.model.room.Ingredient
+import com.android.leacooking.data.model.room.RecipeSubcategory
 
+private data class IngredientRow(
+    val key: Long,
+    val ingredient: Ingredient? = null,
+    val quantity: String = ""
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddRecipeScreen(navController: NavController) {
+fun AddRecipeScreen(
+    navController: NavController,
+    viewModel: AddRecipeViewModel = hiltViewModel()
+) {
+    val context = LocalContext.current
+    val subcategories by viewModel.subcategories.collectAsStateWithLifecycle()
+    val availableIngredients by viewModel.ingredients.collectAsStateWithLifecycle()
+    val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
 
-    var recipeName by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var parts by remember { mutableStateOf("") }
+    var recipeImg by remember { mutableStateOf("") }
+    var selectedSubcategory by remember { mutableStateOf<RecipeSubcategory?>(null) }
+
+    var nextRowKey by remember { mutableStateOf(1L) }
+    val ingredientRows = remember { mutableStateListOf(IngredientRow(key = 0L)) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.White)
             .padding(16.dp)
     ) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Nom de la recette") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
-        OutlinedTextField(
-            value = recipeName,
-            onValueChange = { recipeName = it },
-            label = { Text("Nom de la recette") }
-        )
+            item {
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                OutlinedTextField(
+                    value = parts,
+                    onValueChange = { value -> if (value.all { it.isDigit() }) parts = value },
+                    label = { Text("Nombre de parts") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                OutlinedTextField(
+                    value = recipeImg,
+                    onValueChange = { recipeImg = it },
+                    label = { Text("URL de l'image (optionnel)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                var expanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it }
+                ) {
+                    OutlinedTextField(
+                        value = selectedSubcategory?.recipeSubcategoryLabel ?: "",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Sous-catégorie") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        subcategories.forEach { subcategory ->
+                            DropdownMenuItem(
+                                text = { Text(subcategory.recipeSubcategoryLabel) },
+                                onClick = {
+                                    selectedSubcategory = subcategory
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text("Ingrédients")
+            }
+
+            items(ingredientRows, key = { it.key }) { row ->
+                IngredientRowEditor(
+                    row = row,
+                    availableIngredients = availableIngredients,
+                    onIngredientSelected = { ingredient ->
+                        val index = ingredientRows.indexOfFirst { it.key == row.key }
+                        if (index >= 0) ingredientRows[index] = row.copy(ingredient = ingredient)
+                    },
+                    onQuantityChanged = { quantity ->
+                        val index = ingredientRows.indexOfFirst { it.key == row.key }
+                        if (index >= 0) ingredientRows[index] = row.copy(quantity = quantity)
+                    },
+                    onRemove = {
+                        if (ingredientRows.size > 1) {
+                            ingredientRows.removeAll { it.key == row.key }
+                        }
+                    }
+                )
+            }
+
+            item {
+                TextButton(onClick = {
+                    ingredientRows.add(IngredientRow(key = nextRowKey))
+                    nextRowKey += 1
+                }) {
+                    Text("+ Ajouter un ingrédient")
+                }
+            }
+        }
 
         Button(
+            enabled = !isSaving,
             onClick = {
-                navController.popBackStack()
+                if (title.isBlank()) {
+                    Toast.makeText(context, "Le nom de la recette est obligatoire", Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
+                val subcategory = selectedSubcategory
+                if (subcategory == null) {
+                    Toast.makeText(context, "Veuillez choisir une sous-catégorie", Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
+
+                val selectedIngredients = ingredientRows
+                    .mapNotNull { row -> row.ingredient?.let { it.id to row.quantity.ifBlank { null } } }
+
+                viewModel.saveRecipe(
+                    title = title.trim(),
+                    description = description.trim(),
+                    parts = parts.toIntOrNull(),
+                    recipeImg = recipeImg.trim().ifBlank { null },
+                    recipeSubcategoryId = subcategory.id,
+                    selectedIngredients = selectedIngredients,
+                    onSaved = { navController.popBackStack() }
+                )
             },
-            modifier = Modifier.padding(top = 16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
         ) {
-            Text("Enregistrer")
+            if (isSaving) {
+                CircularProgressIndicator(modifier = Modifier.height(20.dp))
+            } else {
+                Text("Enregistrer")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IngredientRowEditor(
+    row: IngredientRow,
+    availableIngredients: List<Ingredient>,
+    onIngredientSelected: (Ingredient) -> Unit,
+    onQuantityChanged: (String) -> Unit,
+    onRemove: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
+            modifier = Modifier.weight(2f)
+        ) {
+            OutlinedTextField(
+                value = row.ingredient?.label ?: "",
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Ingrédient") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                availableIngredients.forEach { ingredient ->
+                    DropdownMenuItem(
+                        text = { Text(ingredient.label) },
+                        onClick = {
+                            onIngredientSelected(ingredient)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = row.quantity,
+            onValueChange = onQuantityChanged,
+            label = { Text("Quantité") },
+            modifier = Modifier.weight(1f)
+        )
+
+        IconButton(onClick = onRemove) {
+            Icon(imageVector = Icons.Default.Delete, contentDescription = "Supprimer l'ingrédient")
         }
     }
 }
