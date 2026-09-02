@@ -47,7 +47,7 @@ fun RecipeScreen(
                     .fillMaxWidth()
             ) {
                 SubcomposeAsyncImage(
-                    model = recipe.recipe.recipeImg,
+                    model = recipe.recipe.displayImage,
                     contentDescription = "Image de la recette",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -153,7 +153,7 @@ fun RecipeScreen(
             }
         } else {
             SubcomposeAsyncImage(
-                model = recipe.recipe.recipeImg,
+                model = recipe.recipe.displayImage,
                 contentDescription = "Image de la recette",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

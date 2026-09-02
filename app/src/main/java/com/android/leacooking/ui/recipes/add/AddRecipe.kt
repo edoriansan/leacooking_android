@@ -1,8 +1,15 @@
 package com.android.leacooking.ui.recipes.add
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +29,9 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,14 +39,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import com.android.leacooking.data.model.room.Ingredient
 import com.android.leacooking.data.model.room.RecipeSubcategory
+import java.io.File
+import java.util.UUID
 
 private data class IngredientRow(
     val key: Long,
@@ -55,6 +71,8 @@ fun AddRecipeScreen(
     val subcategories by viewModel.subcategories.collectAsStateWithLifecycle()
     val availableIngredients by viewModel.ingredients.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val isUploadingPhoto by viewModel.isUploadingPhoto.collectAsStateWithLifecycle()
+    val photoUploadError by viewModel.photoUploadError.collectAsStateWithLifecycle()
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -104,11 +122,15 @@ fun AddRecipeScreen(
             }
 
             item {
-                OutlinedTextField(
-                    value = recipeImg,
-                    onValueChange = { recipeImg = it },
-                    label = { Text("URL de l'image (optionnel)") },
-                    modifier = Modifier.fillMaxWidth()
+                RecipeImagePicker(
+                    recipeImg = recipeImg,
+                    onRecipeImgChanged = {
+                        viewModel.clearPendingPhoto()
+                        recipeImg = it
+                    },
+                    isUploading = isUploadingPhoto,
+                    uploadError = photoUploadError,
+                    onPhotoPicked = { uri -> viewModel.uploadPhoto(uri) { url -> recipeImg = url } }
                 )
             }
 
@@ -218,16 +240,159 @@ fun AddRecipeScreen(
     }
 }
 
+@Composable
+private fun RecipeImagePicker(
+    recipeImg: String,
+    onRecipeImgChanged: (String) -> Unit,
+    isUploading: Boolean,
+    uploadError: String?,
+    onPhotoPicked: (Uri) -> Unit
+) {
+    val context = LocalContext.current
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    // Shows the picked photo right away, independently of the upload — the upload can still be
+    // in flight (or have failed, e.g. offline) while this preview is already visible.
+    var localPreviewUri by remember { mutableStateOf<Uri?>(null) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            localPreviewUri = it
+            onPhotoPicked(it)
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success) {
+            pendingCameraUri?.let {
+                localPreviewUri = it
+                onPhotoPicked(it)
+            }
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = createCameraPhotoUri(context)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            Toast.makeText(context, "Permission caméra refusée", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val previewModel = localPreviewUri ?: recipeImg.ifBlank { null }
+        if (previewModel != null) {
+            SubcomposeAsyncImage(
+                model = previewModel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+            ) {
+                when (painter.state) {
+                    is AsyncImagePainter.State.Loading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    is AsyncImagePainter.State.Error -> {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(Color.LightGray),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Image illisible")
+                        }
+                    }
+                    else -> SubcomposeAsyncImageContent()
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = recipeImg,
+            onValueChange = {
+                localPreviewUri = null
+                onRecipeImgChanged(it)
+            },
+            label = { Text("URL de l'image (optionnel)") },
+            enabled = !isUploading,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                enabled = !isUploading,
+                onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            ) {
+                Text("Galerie")
+            }
+
+            OutlinedButton(
+                enabled = !isUploading,
+                onClick = {
+                    val hasCameraPermission = context.checkSelfPermission(Manifest.permission.CAMERA) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (hasCameraPermission) {
+                        val uri = createCameraPhotoUri(context)
+                        pendingCameraUri = uri
+                        cameraLauncher.launch(uri)
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
+            ) {
+                Text("Appareil photo")
+            }
+
+            if (isUploading) {
+                CircularProgressIndicator(modifier = Modifier.height(20.dp))
+            }
+        }
+
+        if (uploadError != null) {
+            Text(
+                text = "Échec de l'envoi de la photo : $uploadError. La photo ne sera pas enregistrée avec la recette tant que l'envoi n'a pas réussi.",
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+private fun createCameraPhotoUri(context: android.content.Context): Uri {
+    val directory = File(context.cacheDir, "recipe_photos").apply { mkdirs() }
+    val file = File(directory, "${UUID.randomUUID()}.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IngredientRowEditor(
     row: IngredientRow,
     availableIngredients: List<Ingredient>,
-    onIngredientSelected: (Ingredient) -> Unit,
+    onIngredientSelected: (Ingredient?) -> Unit,
     onQuantityChanged: (String) -> Unit,
     onRemove: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var query by remember(row.ingredient) { mutableStateOf(row.ingredient?.label ?: "") }
+
+    val filteredIngredients = remember(query, availableIngredients) {
+        if (query.isBlank()) {
+            availableIngredients
+        } else {
+            availableIngredients.filter { it.label.contains(query, ignoreCase = true) }
+        }
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -240,23 +405,29 @@ private fun IngredientRowEditor(
             modifier = Modifier.weight(2f)
         ) {
             OutlinedTextField(
-                value = row.ingredient?.label ?: "",
-                onValueChange = {},
-                readOnly = true,
+                value = query,
+                onValueChange = { value ->
+                    query = value
+                    expanded = true
+                    if (row.ingredient != null && value != row.ingredient.label) {
+                        onIngredientSelected(null)
+                    }
+                },
                 label = { Text("Ingrédient") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    .menuAnchor(MenuAnchorType.PrimaryEditable)
             )
             ExposedDropdownMenu(
-                expanded = expanded,
+                expanded = expanded && filteredIngredients.isNotEmpty(),
                 onDismissRequest = { expanded = false }
             ) {
-                availableIngredients.forEach { ingredient ->
+                filteredIngredients.forEach { ingredient ->
                     DropdownMenuItem(
                         text = { Text(ingredient.label) },
                         onClick = {
+                            query = ingredient.label
                             onIngredientSelected(ingredient)
                             expanded = false
                         }

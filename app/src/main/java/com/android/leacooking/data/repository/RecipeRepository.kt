@@ -12,6 +12,7 @@ import com.android.leacooking.data.model.room.SyncQueueEntity
 import com.android.leacooking.sync.SyncOperation
 import com.android.leacooking.sync.SyncScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 
@@ -33,6 +34,7 @@ class RecipeRepository @Inject constructor(
         description: String,
         parts: Int?,
         recipeImg: String?,
+        pendingPhotoPath: String?,
         recipeSubcategoryId: String,
         ingredients: List<Pair<String, String?>>
     ): String {
@@ -46,6 +48,7 @@ class RecipeRepository @Inject constructor(
                     title = title,
                     parts = parts,
                     recipeImg = recipeImg,
+                    pendingPhotoPath = pendingPhotoPath,
                     description = description,
                     recipeSubcategoryId = recipeSubcategoryId,
                     createdAt = now,
@@ -144,7 +147,13 @@ class RecipeRepository @Inject constructor(
 
         database.withTransaction {
             val existing = recipeDao.getRecipeById(recipeId) ?: return@withTransaction
-            recipeDao.update(existing.copy(deleted = true, updatedAt = now))
+
+            // deleting the recipe means its pending photo (if any) will never be needed
+            // drop the local file now instead of leaving SyncManager to retry an upload for
+            // an entity thats about to be deleted server-side
+            existing.pendingPhotoPath?.let { File(it).delete() }
+
+            recipeDao.update(existing.copy(deleted = true, updatedAt = now, pendingPhotoPath = null))
             enqueue(recipeId, SyncOperation.DELETE, now)
         }
 

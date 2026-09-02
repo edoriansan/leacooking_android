@@ -1,11 +1,13 @@
 package com.android.leacooking.ui.recipes.add
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.leacooking.data.dao.IngredientDao
 import com.android.leacooking.data.dao.RecipeSubcategoryDao
 import com.android.leacooking.data.model.room.Ingredient
 import com.android.leacooking.data.model.room.RecipeSubcategory
+import com.android.leacooking.data.repository.RecipePhotoRepository
 import com.android.leacooking.data.repository.RecipeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -14,11 +16,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
 class AddRecipeViewModel @Inject constructor(
     private val recipeRepository: RecipeRepository,
+    private val recipePhotoRepository: RecipePhotoRepository,
     private val recipeSubcategoryDao: RecipeSubcategoryDao,
     private val ingredientDao: IngredientDao
 ) : ViewModel() {
@@ -31,6 +35,17 @@ class AddRecipeViewModel @Inject constructor(
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _isUploadingPhoto = MutableStateFlow(false)
+    val isUploadingPhoto: StateFlow<Boolean> = _isUploadingPhoto.asStateFlow()
+
+    private val _photoUploadError = MutableStateFlow<String?>(null)
+    val photoUploadError: StateFlow<String?> = _photoUploadError.asStateFlow()
+
+    // Local path of a photo that couldnt be uploaded yet, saved on the recipe
+    // so SyncManager can retry the upload on the next sync cycle instead of losing the photo
+    private val _pendingPhotoPath = MutableStateFlow<String?>(null)
+    val pendingPhotoPath: StateFlow<String?> = _pendingPhotoPath.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -60,6 +75,7 @@ class AddRecipeViewModel @Inject constructor(
                     description = description,
                     parts = parts,
                     recipeImg = recipeImg,
+                    pendingPhotoPath = _pendingPhotoPath.value,
                     recipeSubcategoryId = recipeSubcategoryId,
                     ingredients = selectedIngredients
                 )
@@ -68,5 +84,40 @@ class AddRecipeViewModel @Inject constructor(
                 _isSaving.value = false
             }
         }
+    }
+
+    fun uploadPhoto(uri: Uri, onUploaded: (String) -> Unit) {
+        if (_isUploadingPhoto.value) return
+        val supersededPendingPath = _pendingPhotoPath.value
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _isUploadingPhoto.value = true
+            _photoUploadError.value = null
+            try {
+                val localPath = recipePhotoRepository.persistPickedPhoto(uri)
+                recipePhotoRepository.uploadFromLocalPath(localPath)
+                    .onSuccess { url ->
+                        _pendingPhotoPath.value = null
+                        withContext(Dispatchers.Main) { onUploaded(url) }
+                    }
+                    .onFailure { error ->
+                        // kept locally instead of dropped: SyncManager retries it on the next
+                        // sync cycle (app start/after write/periodic), same as everything else
+                        _pendingPhotoPath.value = localPath
+                        _photoUploadError.value = error.message ?: "Échec de l'envoi de la photo"
+                    }
+                supersededPendingPath?.let { File(it).delete() }
+            } catch (e: Exception) {
+                _photoUploadError.value = e.message ?: "Échec de l'envoi de la photo"
+            } finally {
+                _isUploadingPhoto.value = false
+            }
+        }
+    }
+
+    /** Called when the user types a URL manually, discarding any photo picked/captured before. */
+    fun clearPendingPhoto() {
+        _pendingPhotoPath.value?.let { File(it).delete() }
+        _pendingPhotoPath.value = null
     }
 }

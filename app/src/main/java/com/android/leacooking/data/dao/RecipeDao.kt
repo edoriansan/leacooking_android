@@ -32,7 +32,7 @@ interface RecipeDao {
     @Query("SELECT * FROM recipe WHERE deleted = 0")
     fun getAllRecipes(): List<Recipe>
 
-    @Query("SELECT id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId FROM recipe WHERE id_subcategory = :recipeSubcategoryId AND deleted = 0")
+    @Query("SELECT id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId, pending_photo_path AS pendingPhotoPath FROM recipe WHERE id_subcategory = :recipeSubcategoryId AND deleted = 0")
     fun getRecipesBySubcategoryId(recipeSubcategoryId: String): List<RecipePreview>
 
     @Transaction
@@ -50,8 +50,11 @@ interface RecipeDao {
     @Query("SELECT * FROM recipe WHERE id = :recipeId")
     suspend fun getRecipeById(recipeId: String): Recipe?
 
+    @Query("SELECT * FROM recipe WHERE pending_photo_path IS NOT NULL")
+    suspend fun getRecipesWithPendingPhoto(): List<Recipe>
+
     @Query("""
-    SELECT DISTINCT r.id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId
+    SELECT DISTINCT r.id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId, pending_photo_path AS pendingPhotoPath
     FROM recipe r
     JOIN recipe_ingredient ri ON r.id = ri.id_recipe
     JOIN ingredient i ON ri.id_ingredient = i.id
@@ -61,8 +64,8 @@ interface RecipeDao {
     """)
     suspend fun searchRecipesByIngredient(query: String): List<RecipePreview>
 
-    // Local-edit path (no REPLACE): used by RecipeRepository so a concurrent pull can't silently
-    // clobber an edit that's still sitting unsynced in the SyncQueue, and vice versa.
+    // local-edit path (no REPLACE): used by RecipeRepository so a concurrent pull can't silently
+    // clobber an edit that's still sitting unsynced in the SyncQueue, and vice versa
     @Insert
     suspend fun insert(recipe: Recipe)
 

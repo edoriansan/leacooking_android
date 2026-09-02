@@ -13,13 +13,19 @@ import com.android.leacooking.data.mapper.RecipeCategoryMapper
 import com.android.leacooking.data.mapper.RecipeIngredientMapper
 import com.android.leacooking.data.mapper.RecipeMapper
 import com.android.leacooking.data.mapper.RecipeSubcategoryMapper
+import com.android.leacooking.data.model.room.Recipe
 import com.android.leacooking.data.model.room.SyncMetadataEntity
+import com.android.leacooking.data.model.room.SyncQueueEntity
+import com.android.leacooking.data.repository.RecipePhotoRepository
 import com.android.leacooking.network.dto.RecipeDto
 import com.android.leacooking.network.dto.sync.RecipeIngredientSyncPayloadDto
 import com.android.leacooking.network.dto.sync.RecipeSyncPayloadDto
 import com.android.leacooking.network.dto.sync.SyncChangeDto
 import com.android.leacooking.network.dto.sync.SyncPushRequestDto
 import com.android.leacooking.network.service.ApiService
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
@@ -40,18 +46,26 @@ class SyncManager @Inject constructor(
     private val recipeSubcategoryDao: RecipeSubcategoryDao,
     private val ingredientDao: IngredientDao,
     private val syncQueueDao: SyncQueueDao,
-    private val syncMetadataDao: SyncMetadataDao
+    private val syncMetadataDao: SyncMetadataDao,
+    private val recipePhotoRepository: RecipePhotoRepository
 ) {
+    // SyncScheduler enqueues WORK_ON_START, WORK_AFTER_WRITE and WORK_PERIODIC as independent
+    // WorkManager unique-work chains, so they can run concurrently
+    // without this lock, two overlapping runs can both read the same queued CREATE before either commits it
+    // and bothpush it, tripping the server's recipe_pkey unique constraint
+    private val syncMutex = Mutex()
 
-    suspend fun fullSync(): Boolean {
+    suspend fun fullSync(): Boolean = syncMutex.withLock {
         // Push first so this same cycle's pull can pick up server-side effects (new versions,
         // resolved conflicts) of what was just pushed.
         val pushOk = push()
         val pullOk = pull()
-        return pushOk && pullOk
+        pushOk && pullOk
     }
 
     suspend fun push(): Boolean {
+        resolvePendingPhotos()
+
         val queueEntries = syncQueueDao.getAll()
         if (queueEntries.isEmpty()) return true
 
@@ -143,6 +157,46 @@ class SyncManager @Inject constructor(
         }
     }
 
+    /**
+     * Retries uploading any recipe photo that couldn't be sent when it was picked (e.g. offline)
+     * — see AddRecipeViewModel.uploadPhoto. Runs before the push payload is built so a photo that
+     * resolves here rides along in the same cycle's CREATE/UPDATE for recipes not yet synced; for
+     * already-synced recipes (no queue entry left) it queues an explicit UPDATE so the new URL
+     * still reaches the server. Recipes deleted before their photo made it out (normally already
+     * cleaned up by RecipeRepository.deleteRecipe — this is a defensive fallback) are skipped
+     * and cleaned up here instead, since there's no point uploading a photo for a dead recipe.
+     */
+    private suspend fun resolvePendingPhotos() {
+        val recipesWithPendingPhoto = recipeDao.getRecipesWithPendingPhoto()
+
+        recipesWithPendingPhoto.forEach { recipe ->
+            val localPath = recipe.pendingPhotoPath ?: return@forEach
+
+            if (recipe.deleted) {
+                File(localPath).delete()
+                recipeDao.update(recipe.copy(pendingPhotoPath = null))
+                return@forEach
+            }
+
+            recipePhotoRepository.uploadFromLocalPath(localPath)
+                .onSuccess { url ->
+                    recipeDao.update(recipe.copy(recipeImg = url, pendingPhotoPath = null))
+                    if (recipe.version > 0L) {
+                        syncQueueDao.insert(
+                            SyncQueueEntity(
+                                id = UUID.randomUUID().toString(),
+                                entityName = ENTITY_RECIPE,
+                                entityId = recipe.id,
+                                operation = SyncOperation.UPDATE.name,
+                                createdAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                }
+                .onFailure { e -> Log.e(TAG, "pending photo upload failed for recipe ${recipe.id}: ${e.message}") }
+        }
+    }
+
     suspend fun pull(): Boolean {
         return try {
             val lastSyncDate = syncMetadataDao.get(KEY_LAST_SYNC_DATE)
@@ -157,9 +211,13 @@ class SyncManager @Inject constructor(
             recipeSubcategoryDao.insertAll(RecipeSubcategoryMapper.mapToEntities(body.subcategories))
             ingredientDao.insertAll(IngredientMapper.mapToEntities(body.ingredients))
 
+            // insertRecipeIngredients REPLACEs the whole recipe row, and the server DTO has no
+            // notion of pendingPhotoPath (it's purely local), mapTo would otherwise reset it to
+            // null here, silently orphaning a photo still waiting to be uploaded/retried
             val recipeEntities = RecipeMapper.mapToEntities(body.recipes)
+            val recipeEntitiesPreservingPendingPhotos = preservePendingPhotoPaths(recipeEntities)
             val recipeIngredientEntities = RecipeIngredientMapper.mapToEntities(body.recipeIngredients)
-            recipeDao.insertRecipeIngredients(recipeEntities, recipeIngredientEntities)
+            recipeDao.insertRecipeIngredients(recipeEntitiesPreservingPendingPhotos, recipeIngredientEntities)
 
             syncMetadataDao.upsert(SyncMetadataEntity(KEY_LAST_SYNC_DATE, body.serverTime))
             true
@@ -170,8 +228,23 @@ class SyncManager @Inject constructor(
     }
 
     private suspend fun applyServerRecipe(dto: RecipeDto) {
-        recipeDao.insertAll(listOf(RecipeMapper.mapTo(dto)))
+        recipeDao.insertAll(preservePendingPhotoPaths(listOf(RecipeMapper.mapTo(dto))))
         recipeIngredientDao.insertAll(RecipeIngredientMapper.mapToEntities(dto.recipeIngredients))
+    }
+
+    /**
+     * Server-sourced [Recipe] entities know nothing about pendingPhotoPath (a local-only field),
+     * so REPLACE-inserting them as-is would wipe it for any recipe still waiting on a photo
+     * upload retry. Carries the current local value over onto the incoming entities instead.
+     */
+    private suspend fun preservePendingPhotoPaths(recipes: List<Recipe>): List<Recipe> {
+        if (recipes.isEmpty()) return recipes
+        val pendingPhotoPathsByRecipeId = recipeDao.getRecipesWithPendingPhoto().associate { it.id to it.pendingPhotoPath }
+        if (pendingPhotoPathsByRecipeId.isEmpty()) return recipes
+
+        return recipes.map { recipe ->
+            pendingPhotoPathsByRecipeId[recipe.id]?.let { recipe.copy(pendingPhotoPath = it) } ?: recipe
+        }
     }
 
     private suspend fun getOrCreateDeviceId(): String {

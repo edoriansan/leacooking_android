@@ -41,7 +41,7 @@ fun RecipesScreen(
             Row(modifier = Modifier.fillMaxWidth()) {
                 rowItems.forEach { recipe ->
                     ImageCard(
-                        imageUrl = recipe.imageUrl,
+                        imageUrl = recipe.displayImage,
                         label = recipe.title,
                         modifier = Modifier
                             .weight(1f)
