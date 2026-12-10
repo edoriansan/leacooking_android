@@ -140,7 +140,13 @@ class SyncManager @Inject constructor(
             val body = response.body() ?: return false
 
             val handledIds = mutableSetOf<String>()
-            body.success.forEach { handledIds.add(it.id) }
+            body.success.forEach { result ->
+                // Record the server-assigned version right away: if this cycle's pull fails, the
+                // recipe would otherwise stay at version 0 and the next push would resend a
+                // CREATE for a row the server already has (recipe_pkey violation)
+                recipeDao.updateVersion(result.id, result.version)
+                handledIds.add(result.id)
+            }
             body.conflicts.forEach { conflict ->
                 handledIds.add(conflict.id)
                 conflict.serverState?.let { applyServerRecipe(it) }

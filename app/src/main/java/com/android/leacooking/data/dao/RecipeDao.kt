@@ -71,4 +71,9 @@ interface RecipeDao {
 
     @Update
     suspend fun update(recipe: Recipe)
+
+    // Targeted column update (not a full-row @Update) so acknowledging a push can't overwrite a
+    // local edit made while the request was in flight
+    @Query("UPDATE recipe SET version = :version WHERE id = :recipeId")
+    suspend fun updateVersion(recipeId: String, version: Long)
 }
