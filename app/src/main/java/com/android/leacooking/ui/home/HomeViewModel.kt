@@ -39,10 +39,10 @@ class HomeViewModel @Inject constructor(
                 isSyncInProgress.value = true
                 setShowSyncProgressDialog(true)
                 if (!syncManager.fullSync()) {
-                    Log.e("Sync", "Synchronisation incomplète, nouvelle tentative programmée en arrière-plan")
+                    Log.e("Sync", "Sync incomplete, retry scheduled in background")
                 }
             } catch (e: Exception) {
-                Log.e("Sync", "Erreur de synchronisation: ${e.message}")
+                Log.e("Sync", "Sync error: ${e.message}")
             } finally {
                 isSyncInProgress.value = false
                 setShowSyncProgressDialog(false)

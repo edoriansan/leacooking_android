@@ -98,7 +98,7 @@ fun MainNavigation() {
                 arguments = listOf(navArgument("categoryId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val categoryId = backStackEntry.arguments?.getString("categoryId")
-                    ?: error("categoryId manquant")
+                    ?: error("Missing categoryId")
                 SubCategoriesScreen(categoryId = categoryId, navController = navController)
             }
 
@@ -106,7 +106,7 @@ fun MainNavigation() {
                 arguments = listOf(navArgument("recipeSubcategoryId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val recipeSubcategoryId = backStackEntry.arguments?.getString("recipeSubcategoryId")
-                    ?: error("recipeSubcategoryId manquant")
+                    ?: error("Missing recipeSubcategoryId")
                 RecipesScreen(recipeSubcategoryId = recipeSubcategoryId, navController = navController)
             }
 
@@ -114,7 +114,7 @@ fun MainNavigation() {
                 arguments = listOf(navArgument("recipeId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val recipeId = backStackEntry.arguments?.getString("recipeId")
-                    ?: error("recipeId manquant")
+                    ?: error("Missing recipeId")
                 RecipeScreen(recipeId = recipeId)
             }
 

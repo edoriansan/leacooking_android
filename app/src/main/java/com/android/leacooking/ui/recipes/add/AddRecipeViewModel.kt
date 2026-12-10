@@ -1,6 +1,7 @@
 package com.android.leacooking.ui.recipes.add
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.leacooking.data.dao.IngredientDao
@@ -104,11 +105,13 @@ class AddRecipeViewModel @Inject constructor(
                         // kept locally instead of dropped: SyncManager retries it on the next
                         // sync cycle (app start/after write/periodic), same as everything else
                         _pendingPhotoPath.value = localPath
-                        _photoUploadError.value = error.message ?: "Échec de l'envoi de la photo"
+                        Log.e(TAG, "Photo upload failed, kept locally for retry: ${error.message}")
+                        _photoUploadError.value = PHOTO_UPLOAD_ERROR_MESSAGE
                     }
                 supersededPendingPath?.let { File(it).delete() }
             } catch (e: Exception) {
-                _photoUploadError.value = e.message ?: "Échec de l'envoi de la photo"
+                Log.e(TAG, "Photo upload failed: ${e.message}")
+                _photoUploadError.value = PHOTO_UPLOAD_ERROR_MESSAGE
             } finally {
                 _isUploadingPhoto.value = false
             }
@@ -119,5 +122,11 @@ class AddRecipeViewModel @Inject constructor(
     fun clearPendingPhoto() {
         _pendingPhotoPath.value?.let { File(it).delete() }
         _pendingPhotoPath.value = null
+    }
+
+    companion object {
+        private const val TAG = "AddRecipeViewModel"
+        // user-facing, hence French like the rest of the UI
+        private const val PHOTO_UPLOAD_ERROR_MESSAGE = "Échec de l'envoi de la photo"
     }
 }

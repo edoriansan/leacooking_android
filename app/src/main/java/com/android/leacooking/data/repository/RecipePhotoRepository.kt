@@ -49,7 +49,7 @@ class RecipePhotoRepository @Inject constructor(
     suspend fun uploadFromLocalPath(localPath: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val file = File(localPath)
-            check(file.exists()) { "Photo introuvable" }
+            check(file.exists()) { "Photo file not found: $localPath" }
 
             val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "image/jpeg"
             val requestBody = file.asRequestBody(mimeType.toMediaTypeOrNull())
@@ -57,9 +57,9 @@ class RecipePhotoRepository @Inject constructor(
 
             val response = apiService.uploadRecipePhoto(part)
             if (!response.isSuccessful) {
-                error("Échec de l'envoi de la photo (${response.code()})")
+                error("Photo upload failed: HTTP ${response.code()}")
             }
-            val url = checkNotNull(response.body()) { "Réponse vide du serveur" }.url
+            val url = checkNotNull(response.body()) { "Empty response body from photo upload" }.url
             file.delete()
             url
         }
