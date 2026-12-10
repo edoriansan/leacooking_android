@@ -219,10 +219,20 @@ class SyncManager @Inject constructor(
 
             // insertRecipeIngredients REPLACEs the whole recipe row, and the server DTO has no
             // notion of pendingPhotoPath (it's purely local), mapTo would otherwise reset it to
-            // null here, silently orphaning a photo still waiting to be uploaded/retried
+            // null here, silently orphaning a photo still waiting to be uploaded/retried.
+            //
+            // Recipes still in the SyncQueue (push failed or was edited mid-cycle) are skipped:
+            // REPLACE would overwrite the unsynced local edit, and the next push would then send
+            // the server's own data back, silently losing it. Skipping them is safe even though
+            // the cursor moves past them: if the server changed one meanwhile, the next push
+            // carries a stale version and the server answers with a conflict whose serverState
+            // is applied in push().
+            val pendingRecipeIds = syncQueueDao.getPendingEntityIds(ENTITY_RECIPE).toSet()
             val recipeEntities = RecipeMapper.mapToEntities(body.recipes)
+                .filterNot { it.id in pendingRecipeIds }
             val recipeEntitiesPreservingPendingPhotos = preservePendingPhotoPaths(recipeEntities)
             val recipeIngredientEntities = RecipeIngredientMapper.mapToEntities(body.recipeIngredients)
+                .filterNot { it.recipeId in pendingRecipeIds }
             recipeDao.insertRecipeIngredients(recipeEntitiesPreservingPendingPhotos, recipeIngredientEntities)
 
             syncMetadataDao.upsert(SyncMetadataEntity(KEY_LAST_SYNC_DATE, body.serverTime))

@@ -14,6 +14,9 @@ interface SyncQueueDao {
     @Query("SELECT * FROM sync_queue ORDER BY created_at ASC")
     suspend fun getAll(): List<SyncQueueEntity>
 
+    @Query("SELECT DISTINCT entity_id FROM sync_queue WHERE entity_name = :entityName")
+    suspend fun getPendingEntityIds(entityName: String): List<String>
+
     @Query("DELETE FROM sync_queue WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
 
