@@ -29,4 +29,9 @@ interface RecipeIngredientDao {
 
     @Update
     suspend fun update(recipeIngredient: RecipeIngredient)
+
+    // Used when the server's version of a recipe wins a conflict: rows it doesn't know about only
+    // exist locally (added by the rejected edit) and must go, or they'd show up as phantom ingredients
+    @Query("DELETE FROM recipe_ingredient WHERE id_recipe = :recipeId AND id NOT IN (:keptIds)")
+    suspend fun deleteByRecipeIdExcept(recipeId: String, keptIds: List<String>)
 }

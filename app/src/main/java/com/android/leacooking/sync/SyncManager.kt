@@ -1,6 +1,8 @@
 package com.android.leacooking.sync
 
 import android.util.Log
+import androidx.room.withTransaction
+import com.android.leacooking.data.LeaCookingDatabase
 import com.android.leacooking.data.dao.IngredientDao
 import com.android.leacooking.data.dao.RecipeCategoryDao
 import com.android.leacooking.data.dao.RecipeDao
@@ -40,6 +42,7 @@ import javax.inject.Singleton
 @Singleton
 class SyncManager @Inject constructor(
     private val apiService: ApiService,
+    private val database: LeaCookingDatabase,
     private val recipeDao: RecipeDao,
     private val recipeIngredientDao: RecipeIngredientDao,
     private val recipeCategoryDao: RecipeCategoryDao,
@@ -166,9 +169,11 @@ class SyncManager @Inject constructor(
     /**
      * Retries uploading any recipe photo that couldn't be sent when it was picked (e.g. offline)
      * — see AddRecipeViewModel.uploadPhoto. Runs before the push payload is built so a photo that
-     * resolves here rides along in the same cycle's CREATE/UPDATE for recipes not yet synced; for
-     * already-synced recipes (no queue entry left) it queues an explicit UPDATE so the new URL
-     * still reaches the server. Recipes deleted before their photo made it out (normally already
+     * resolves here rides along in the same cycle's push. An UPDATE is always queued: `version`
+     * can't tell whether the recipe already reached the server (the server's first version is
+     * also 0), and without a queue entry the new URL would never be pushed — the next pull would
+     * then overwrite the local recipe with the server's image-less copy. If a CREATE is still
+     * queued, push() still sends a CREATE (it derives the operation from the recipe, not the entry). Recipes deleted before their photo made it out (normally already
      * cleaned up by RecipeRepository.deleteRecipe — this is a defensive fallback) are skipped
      * and cleaned up here instead, since there's no point uploading a photo for a dead recipe.
      */
@@ -186,8 +191,10 @@ class SyncManager @Inject constructor(
 
             recipePhotoRepository.uploadFromLocalPath(localPath)
                 .onSuccess { url ->
-                    recipeDao.update(recipe.copy(recipeImg = url, pendingPhotoPath = null))
-                    if (recipe.version > 0L) {
+                    database.withTransaction {
+                        // re-read: the recipe may have been edited while the photo was uploading
+                        val current = recipeDao.getRecipeById(recipe.id) ?: return@withTransaction
+                        recipeDao.update(current.copy(recipeImg = url, pendingPhotoPath = null))
                         syncQueueDao.insert(
                             SyncQueueEntity(
                                 id = UUID.randomUUID().toString(),
@@ -244,8 +251,11 @@ class SyncManager @Inject constructor(
     }
 
     private suspend fun applyServerRecipe(dto: RecipeDto) {
-        recipeDao.insertAll(preservePendingPhotoPaths(listOf(RecipeMapper.mapTo(dto))))
-        recipeIngredientDao.insertAll(RecipeIngredientMapper.mapToEntities(dto.recipeIngredients))
+        database.withTransaction {
+            recipeDao.insertAll(preservePendingPhotoPaths(listOf(RecipeMapper.mapTo(dto))))
+            recipeIngredientDao.insertAll(RecipeIngredientMapper.mapToEntities(dto.recipeIngredients))
+            recipeIngredientDao.deleteByRecipeIdExcept(dto.id, dto.recipeIngredients.map { it.id })
+        }
     }
 
     /**
