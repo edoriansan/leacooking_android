@@ -185,31 +185,34 @@ fun RecipeScreen(
                 }
             }
         } else {
-            SubcomposeAsyncImage(
-                model = recipe.recipe.displayImage,
-                contentDescription = "Image de la recette",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                when (painter.state) {
-                    is coil.compose.AsyncImagePainter.State.Error -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.LightGray)
-                        )
-                    }
-                    else -> SubcomposeAsyncImageContent()
-                }
-            }
-
             LazyColumn(
-                modifier = Modifier.fillMaxSize().weight(3f).background(Color.White),
+                modifier = Modifier.fillMaxSize().background(Color.White),
                 contentPadding = PaddingValues(bottom = BOTTOM_CONTENT_PADDING),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // The image scrolls away with the rest of the recipe instead of staying pinned on top
+                item {
+                    SubcomposeAsyncImage(
+                        model = recipe.recipe.displayImage,
+                        contentDescription = "Image de la recette",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillParentMaxHeight(0.25f)
+                    ) {
+                        when (painter.state) {
+                            is coil.compose.AsyncImagePainter.State.Error -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.LightGray)
+                                )
+                            }
+                            else -> SubcomposeAsyncImageContent()
+                        }
+                    }
+                }
+
                 item {
                     Text(
                         text = recipe.recipe.title,
