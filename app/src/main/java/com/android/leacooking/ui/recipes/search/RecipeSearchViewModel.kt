@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.android.leacooking.data.model.custom.RecipePreview
 import com.android.leacooking.data.repository.RecipeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,13 +23,19 @@ class RecipeSearchViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private var observedQuery: String? = null
+    private var observeJob: Job? = null
+
+    /** Observes the results, so they follow recipes created, edited or deleted from the editor sheet. */
     fun searchRecipes(query: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _isLoading.value = true
-            try {
-                val result = recipeRepository.searchRecipes(query)
+        if (query == observedQuery && observeJob?.isActive == true) return
+
+        observedQuery = query
+        observeJob?.cancel()
+        _isLoading.value = true
+        observeJob = viewModelScope.launch {
+            recipeRepository.observeRecipeSearch(query).collect { result ->
                 _searchResults.value = result
-            } finally {
                 _isLoading.value = false
             }
         }

@@ -1,6 +1,7 @@
 package com.android.leacooking.ui
 
 import android.widget.Toast
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,8 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -26,7 +29,7 @@ import com.android.leacooking.ui.shared.topBar.SearchDialog
 import com.android.leacooking.ui.home.HomeScreen
 import com.android.leacooking.ui.recipe.RecipeScreen
 import com.android.leacooking.ui.recipes.RecipesScreen
-import com.android.leacooking.ui.recipes.add.AddRecipeScreen
+import com.android.leacooking.ui.recipes.add.RecipeEditorSheet
 import com.android.leacooking.ui.recipes.search.RecipesSearchScreen
 import com.android.leacooking.ui.subcategories.SubCategoriesScreen
 
@@ -35,19 +38,30 @@ enum class Screen(val route: String) {
     SUBCATEGORIES("subcategories"),
     RECIPES("recipes"),
     RECIPE("recipe"),
-    RECIPE_SEARCH("recipes_search"),
-    ADD_RECIPE("add_recipe");
+    RECIPE_SEARCH("recipes_search");
 
     override fun toString(): String {
         return route
     }
 }
 
+/** An open recipe editor sheet: [recipeId] is null to create a recipe, set to edit one. */
+private data class RecipeEditorRequest(val recipeId: String?)
+
+/** Blur applied behind the editor sheet. Only rendered on Android 12+ (no-op below). */
+private val EditorBackgroundBlur = 12.dp
+
 @Composable
 fun MainNavigation() {
     val navController = rememberNavController()
     var isSearchDialogOpen by remember { mutableStateOf(false) }
+    var recipeEditor by remember { mutableStateOf<RecipeEditorRequest?>(null) }
     val context = LocalContext.current
+
+    val backgroundBlur by animateDpAsState(
+        targetValue = if (recipeEditor != null) EditorBackgroundBlur else 0.dp,
+        label = "editorBackgroundBlur"
+    )
 
     fun handleSearch(query: String) {
         if (query.isEmpty()) {
@@ -60,6 +74,7 @@ fun MainNavigation() {
     }
 
     Scaffold(
+        modifier = Modifier.blur(backgroundBlur),
         topBar = {
             TopBar(
                 onSearchClick = { isSearchDialogOpen = true },
@@ -73,9 +88,7 @@ fun MainNavigation() {
 
         floatingActionButton = {
             FloatingActionButton(
-                onClick = {
-                    navController.navigate(Screen.ADD_RECIPE.route)
-                }
+                onClick = { recipeEditor = RecipeEditorRequest(recipeId = null) }
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
@@ -117,7 +130,7 @@ fun MainNavigation() {
                     ?: error("Missing recipeId")
                 RecipeScreen(
                     recipeId = recipeId,
-                    onEditClick = { navController.navigate("${Screen.ADD_RECIPE.route}?recipeId=$recipeId") },
+                    onEditClick = { recipeEditor = RecipeEditorRequest(recipeId = recipeId) },
                     onDeleted = { navController.popBackStack() }
                 )
             }
@@ -126,19 +139,14 @@ fun MainNavigation() {
                 val query = backStackEntry.arguments?.getString("query") ?: ""
                 RecipesSearchScreen(query = query, navController = navController)
             }
-
-            // recipeId is optional: absent to create a recipe, set to edit an existing one
-            composable(
-                route = "${Screen.ADD_RECIPE.route}?recipeId={recipeId}",
-                arguments = listOf(navArgument("recipeId") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                })
-            ) {
-                AddRecipeScreen(navController = navController)
-            }
         }
+    }
+
+    recipeEditor?.let { request ->
+        RecipeEditorSheet(
+            recipeId = request.recipeId,
+            onDismiss = { recipeEditor = null }
+        )
     }
 
     if (isSearchDialogOpen) {
