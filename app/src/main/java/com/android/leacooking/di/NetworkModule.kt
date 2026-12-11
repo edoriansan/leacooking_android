@@ -1,6 +1,7 @@
 package com.android.leacooking.di
 
 import android.util.Log
+import com.android.leacooking.BuildConfig
 import com.android.leacooking.network.service.ApiService
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -18,7 +19,7 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
-    private const val BASE_URL = "http://192.168.1.38:8080"
+    private const val BASE_URL = BuildConfig.API_BASE_URL
 
     @Singleton
     @Provides
