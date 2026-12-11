@@ -217,7 +217,7 @@ fun RecipeScreen(
                     Text(
                         text = recipe.recipe.title,
                         fontFamily = customFontFamily,
-                        fontSize = 40.sp,
+                        fontSize = 30.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .background(Color(251,194,181))
@@ -294,7 +294,7 @@ fun RecipeScreen(
                                 text = description,
                                 fontFamily = customFontFamily,
                                 fontSize = 18.sp,
-                                modifier = Modifier.padding(end = 8.dp)
+                                textAlign = TextAlign.Justify
                             )
                         }
                     }
