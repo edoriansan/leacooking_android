@@ -1,5 +1,6 @@
 package com.android.leacooking.ui.recipes.add
 
+import com.android.leacooking.ui.theme.LeaBurgundy
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -251,7 +252,7 @@ fun AddRecipeScreen(
                     ingredientRows.add(IngredientRow(key = nextRowKey))
                     nextRowKey += 1
                 }) {
-                    Text("+ Ajouter un ingrédient")
+                    Text("+ Ajouter un ingrédient", color = LeaBurgundy)
                 }
             }
         }
@@ -418,7 +419,7 @@ private fun RecipeImagePicker(
             OutlinedButton(
                 onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             ) {
-                Text("Galerie")
+                Text("Galerie", color = LeaBurgundy)
             }
 
             OutlinedButton(
@@ -432,7 +433,7 @@ private fun RecipeImagePicker(
                     }
                 }
             ) {
-                Text("Appareil photo")
+                Text("Appareil photo", color = LeaBurgundy)
             }
         }
 

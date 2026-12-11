@@ -16,10 +16,21 @@ private val DarkColorScheme = darkColorScheme(
     tertiary = Pink80
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+// Les composants Material (boutons, FAB, champs, menus, indicateurs...) prennent le rose de l'app
+val LightColorScheme = lightColorScheme(
+    primary = LeaPink,
+    onPrimary = OnLeaPink,
+    primaryContainer = LeaPink,
+    onPrimaryContainer = OnLeaPink,
+    secondary = LeaPink,
+    onSecondary = OnLeaPink,
+    secondaryContainer = LeaPinkLight,
+    onSecondaryContainer = OnLeaPink,
+    tertiary = LeaPink,
+    onTertiary = OnLeaPink,
+    tertiaryContainer = LeaPinkLight,
+    onTertiaryContainer = OnLeaPink,
+    surfaceTint = LeaPink
 )
 
 @Composable
