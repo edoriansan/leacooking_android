@@ -1,5 +1,6 @@
 package com.android.leacooking.ui.recipes.add
 
+import com.android.leacooking.ui.theme.LeaBordeaux
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -236,7 +237,7 @@ fun AddRecipeScreen(
                     ingredientRows.add(IngredientRow(key = nextRowKey))
                     nextRowKey += 1
                 }) {
-                    Text("+ Ajouter un ingrédient")
+                    Text("+ Ajouter un ingrédient", color = LeaBordeaux)
                 }
             }
         }
@@ -384,7 +385,7 @@ private fun RecipeImagePicker(
                 enabled = !isUploading,
                 onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             ) {
-                Text("Galerie")
+                Text("Galerie", color = LeaBordeaux)
             }
 
             OutlinedButton(
@@ -401,7 +402,7 @@ private fun RecipeImagePicker(
                     }
                 }
             ) {
-                Text("Appareil photo")
+                Text("Appareil photo", color = LeaBordeaux)
             }
 
             if (isUploading) {

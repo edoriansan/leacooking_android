@@ -1,5 +1,6 @@
 package com.android.leacooking.ui.recipe
 
+import com.android.leacooking.ui.theme.LeaBordeaux
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -300,10 +301,10 @@ fun RecipeScreen(
 @Composable
 private fun RecipeActions(onEditClick: () -> Unit, onDeleteClick: () -> Unit) {
     IconButton(onClick = onEditClick) {
-        Icon(imageVector = Icons.Default.Edit, contentDescription = "Modifier la recette")
+        Icon(imageVector = Icons.Default.Edit, contentDescription = "Modifier la recette", tint = LeaBordeaux)
     }
     IconButton(onClick = onDeleteClick) {
-        Icon(imageVector = Icons.Default.Delete, contentDescription = "Supprimer la recette")
+        Icon(imageVector = Icons.Default.Delete, contentDescription = "Supprimer la recette", tint = LeaBordeaux)
     }
 }
 
@@ -320,7 +321,7 @@ private fun DeleteRecipeDialog(recipeTitle: String, onConfirm: () -> Unit, onDis
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annuler")
+                Text("Annuler", color = LeaBordeaux)
             }
         }
     )

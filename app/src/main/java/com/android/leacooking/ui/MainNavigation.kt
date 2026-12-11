@@ -1,5 +1,6 @@
 package com.android.leacooking.ui
 
+import com.android.leacooking.ui.theme.OnLeaPink
 import android.widget.Toast
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -88,7 +89,9 @@ fun MainNavigation() {
 
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { recipeEditor = RecipeEditorRequest(recipeId = null) }
+                onClick = { recipeEditor = RecipeEditorRequest(recipeId = null) },
+                containerColor = Color.White,
+                contentColor = OnLeaPink
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,

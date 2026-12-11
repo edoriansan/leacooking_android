@@ -1,5 +1,9 @@
 package com.android.leacooking.ui.shared.topBar
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import com.android.leacooking.ui.theme.LeaBordeaux
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,7 +72,16 @@ fun SearchDialog(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text("Ingrédient, titre, recette...") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Black,
+                        focusedLabelColor = Color.Black,
+                        cursorColor = Color.Black,
+                        selectionColors = TextSelectionColors(
+                            handleColor = Color.Black,
+                            backgroundColor = Color.Black.copy(alpha = 0.3f)
+                        )
+                    )
                 )
             },
             confirmButton = {
@@ -78,12 +91,12 @@ fun SearchDialog(
                         onDismiss()
                     }
                 ) {
-                    Text("Rechercher")
+                    Text("Rechercher", color = LeaBordeaux)
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismiss) {
-                    Text("Annuler")
+                    Text("Annuler", color = LeaBordeaux)
                 }
             }
         )
