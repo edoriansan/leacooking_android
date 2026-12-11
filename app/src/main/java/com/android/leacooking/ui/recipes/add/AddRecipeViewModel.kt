@@ -171,12 +171,6 @@ class AddRecipeViewModel @Inject constructor(
         }
     }
 
-    /** Called when the user types a URL manually, discarding any photo picked/captured before. */
-    fun clearPendingPhoto() {
-        _pendingPhotoPath.value?.let { File(it).delete() }
-        _pendingPhotoPath.value = null
-    }
-
     companion object {
         private const val TAG = "AddRecipeViewModel"
         // user-facing, hence French like the rest of the UI

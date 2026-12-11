@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -38,9 +42,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -50,6 +56,7 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
+import com.android.leacooking.R
 import com.android.leacooking.data.model.room.Ingredient
 import java.io.File
 import java.util.UUID
@@ -149,10 +156,6 @@ fun AddRecipeScreen(
             item {
                 RecipeImagePicker(
                     recipeImg = recipeImg,
-                    onRecipeImgChanged = {
-                        viewModel.clearPendingPhoto()
-                        recipeImg = it
-                    },
                     isUploading = isUploadingPhoto,
                     uploadError = photoUploadError,
                     onPhotoPicked = { uri -> viewModel.uploadPhoto(uri) { url -> recipeImg = url } }
@@ -269,7 +272,6 @@ fun AddRecipeScreen(
 @Composable
 private fun RecipeImagePicker(
     recipeImg: String,
-    onRecipeImgChanged: (String) -> Unit,
     isUploading: Boolean,
     uploadError: String?,
     onPhotoPicked: (Uri) -> Unit
@@ -314,46 +316,56 @@ private fun RecipeImagePicker(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val previewModel = localPreviewUri ?: recipeImg.ifBlank { null }
-        if (previewModel != null) {
-            SubcomposeAsyncImage(
-                model = previewModel,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
-            ) {
-                when (painter.state) {
-                    is AsyncImagePainter.State.Loading -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+        val photoSlotShape = RoundedCornerShape(8.dp)
+        // Photo slot: empty placeholder until a photo is picked, then its preview.
+        // Tapping it opens the gallery, like the "Galerie" button below
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(160.dp)
+                .clip(photoSlotShape)
+                .background(Color(0xFFF2F2F2))
+                .border(1.dp, Color.LightGray, photoSlotShape)
+                .clickable(enabled = !isUploading) {
+                    galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (previewModel == null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_image_placeholder),
+                    contentDescription = "Aucune photo",
+                    tint = Color.Gray,
+                    modifier = Modifier.size(56.dp)
+                )
+            } else {
+                SubcomposeAsyncImage(
+                    model = previewModel,
+                    contentDescription = "Photo de la recette",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    when (painter.state) {
+                        is AsyncImagePainter.State.Loading -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
                         }
-                    }
-                    is AsyncImagePainter.State.Error -> {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(Color.LightGray),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Image illisible")
+                        is AsyncImagePainter.State.Error -> {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Color.LightGray),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Image illisible")
+                            }
                         }
+                        else -> SubcomposeAsyncImageContent()
                     }
-                    else -> SubcomposeAsyncImageContent()
                 }
             }
         }
-
-        OutlinedTextField(
-            value = recipeImg,
-            onValueChange = {
-                localPreviewUri = null
-                onRecipeImgChanged(it)
-            },
-            label = { Text("URL de l'image (optionnel)") },
-            enabled = !isUploading,
-            modifier = Modifier.fillMaxWidth()
-        )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
