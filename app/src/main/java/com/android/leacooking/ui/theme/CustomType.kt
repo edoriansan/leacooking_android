@@ -4,47 +4,32 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import com.android.leacooking.R
 
-// Définir la famille de polices personnalisée
+// Police unique de l'application
 val customFontFamily = FontFamily(
     Font(R.font.lora)
 )
 
-// Définir les styles typographiques personnalisés
+private val materialTypography = Typography()
+
+private fun TextStyle.withAppFont() = copy(fontFamily = customFontFamily)
+
+// Tous les styles Material (textes, boutons, champs, barre du haut...) utilisent la police de l'app
 val customTypography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = customFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = customFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 30.sp
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = customFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 34.sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = customFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 28.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = customFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp
-    ),
-    displayLarge = TextStyle(
-        fontFamily = customFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 40.sp
-    ),
+    displayLarge = materialTypography.displayLarge.withAppFont(),
+    displayMedium = materialTypography.displayMedium.withAppFont(),
+    displaySmall = materialTypography.displaySmall.withAppFont(),
+    headlineLarge = materialTypography.headlineLarge.withAppFont(),
+    headlineMedium = materialTypography.headlineMedium.withAppFont(),
+    headlineSmall = materialTypography.headlineSmall.withAppFont(),
+    titleLarge = materialTypography.titleLarge.withAppFont(),
+    titleMedium = materialTypography.titleMedium.withAppFont(),
+    titleSmall = materialTypography.titleSmall.withAppFont(),
+    bodyLarge = materialTypography.bodyLarge.withAppFont(),
+    bodyMedium = materialTypography.bodyMedium.withAppFont(),
+    bodySmall = materialTypography.bodySmall.withAppFont(),
+    labelLarge = materialTypography.labelLarge.withAppFont(),
+    labelMedium = materialTypography.labelMedium.withAppFont(),
+    labelSmall = materialTypography.labelSmall.withAppFont(),
 )
