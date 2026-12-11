@@ -14,8 +14,7 @@ import com.android.leacooking.data.model.room.SyncQueueEntity
 import com.android.leacooking.sync.SyncOperation
 import com.android.leacooking.sync.SyncScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -34,13 +33,17 @@ class RecipeRepository @Inject constructor(
 ) {
     suspend fun getFullRecipe(recipeId: String): FullRecipe = recipeDao.getFullRecipe(recipeId)
 
-    suspend fun getRecipesBySubcategoryId(recipeSubcategoryId: String): List<RecipePreview> =
-        withContext(Dispatchers.IO) {
-            recipeDao.getRecipesBySubcategoryId(recipeSubcategoryId)
-        }
+    // The observe* reads below are Flows: screens follow local edits and sync results live instead
+    // of reloading, which matters since the recipe editor is a sheet drawn over them
+
+    /** Null once the recipe is deleted. */
+    fun observeFullRecipe(recipeId: String): Flow<FullRecipe?> = recipeDao.observeFullRecipe(recipeId)
+
+    fun observeRecipesBySubcategoryId(recipeSubcategoryId: String): Flow<List<RecipePreview>> =
+        recipeDao.observeRecipesBySubcategoryId(recipeSubcategoryId)
 
     /** Matches the query against recipe titles and ingredient labels. */
-    suspend fun searchRecipes(query: String): List<RecipePreview> = recipeDao.searchRecipesByIngredient(query)
+    fun observeRecipeSearch(query: String): Flow<List<RecipePreview>> = recipeDao.observeRecipeSearch(query)
 
     /** ingredients: ingredientId -> quantity */
     suspend fun createRecipe(

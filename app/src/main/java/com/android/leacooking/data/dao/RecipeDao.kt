@@ -10,6 +10,7 @@ import com.android.leacooking.data.model.custom.FullRecipe
 import com.android.leacooking.data.model.custom.RecipePreview
 import com.android.leacooking.data.model.room.Recipe
 import com.android.leacooking.data.model.room.RecipeIngredient
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RecipeDao {
@@ -20,6 +21,12 @@ interface RecipeDao {
         WHERE r.id = :recipeId AND r.deleted = 0
     """)
     suspend fun getFullRecipe(recipeId: String): FullRecipe
+
+    // Emits again on every change to the recipe or its ingredients (local edit, sync), and null
+    // once the recipe is deleted
+    @Transaction
+    @Query("SELECT * FROM recipe WHERE id = :recipeId AND deleted = 0")
+    fun observeFullRecipe(recipeId: String): Flow<FullRecipe?>
 
     // Bulk overwrite used only when applying server data during a pull — never for local edits,
     // since REPLACE would clobber an edit still sitting unsynced in the SyncQueue.
@@ -33,7 +40,7 @@ interface RecipeDao {
     fun getAllRecipes(): List<Recipe>
 
     @Query("SELECT id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId, pending_photo_path AS pendingPhotoPath FROM recipe WHERE id_subcategory = :recipeSubcategoryId AND deleted = 0")
-    fun getRecipesBySubcategoryId(recipeSubcategoryId: String): List<RecipePreview>
+    fun observeRecipesBySubcategoryId(recipeSubcategoryId: String): Flow<List<RecipePreview>>
 
     @Transaction
     suspend fun insertRecipeIngredients(
@@ -62,7 +69,7 @@ interface RecipeDao {
     OR LOWER(i.ingredient_label) LIKE LOWER('%' || :query || '%'))
     AND r.deleted = 0
     """)
-    suspend fun searchRecipesByIngredient(query: String): List<RecipePreview>
+    fun observeRecipeSearch(query: String): Flow<List<RecipePreview>>
 
     // local-edit path (no REPLACE): used by RecipeRepository so a concurrent pull can't silently
     // clobber an edit that's still sitting unsynced in the SyncQueue, and vice versa

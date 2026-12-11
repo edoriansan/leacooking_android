@@ -1,14 +1,15 @@
 package com.android.leacooking.ui.recipe
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.leacooking.data.model.custom.FullRecipe
 import com.android.leacooking.data.model.room.Recipe
 import com.android.leacooking.data.repository.RecipeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -17,17 +18,21 @@ class RecipeViewModel @Inject constructor(
     private val recipeRepository: RecipeRepository
 ) : ViewModel() {
 
-    private val _recipe = MutableStateFlow<FullRecipe>(notFoundRecipe())
-    val recipe: StateFlow<FullRecipe> get() = _recipe
+    private val _recipe = MutableStateFlow(notFoundRecipe())
+    val recipe: StateFlow<FullRecipe> = _recipe.asStateFlow()
 
+    private var observedRecipeId: String? = null
+    private var observeJob: Job? = null
+
+    /** Observes the recipe, so the screen follows edits made from the editor sheet or brought by a sync. */
     fun loadRecipe(recipeId: String) {
-        viewModelScope.launch {
-            try {
-                val fullRecipe = recipeRepository.getFullRecipe(recipeId)
-                Log.d("RecipeViewModel", "FullRecipe: $fullRecipe")
-                _recipe.value = fullRecipe
-            } catch (e: Exception) {
-                _recipe.value = notFoundRecipe()
+        if (recipeId == observedRecipeId && observeJob?.isActive == true) return
+
+        observedRecipeId = recipeId
+        observeJob?.cancel()
+        observeJob = viewModelScope.launch {
+            recipeRepository.observeFullRecipe(recipeId).collect { fullRecipe ->
+                _recipe.value = fullRecipe ?: notFoundRecipe()
             }
         }
     }
@@ -36,6 +41,8 @@ class RecipeViewModel @Inject constructor(
         val recipeId = _recipe.value.recipe.id
         if (recipeId.isEmpty()) return
 
+        // stop observing first, or the screen would flash "not found" before navigating back
+        observeJob?.cancel()
         viewModelScope.launch {
             recipeRepository.deleteRecipe(recipeId)
             onDeleted()
@@ -58,4 +65,3 @@ class RecipeViewModel @Inject constructor(
         ingredients = listOf()
     )
 }
-

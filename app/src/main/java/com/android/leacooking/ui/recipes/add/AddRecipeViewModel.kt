@@ -2,7 +2,6 @@ package com.android.leacooking.ui.recipes.add
 
 import android.net.Uri
 import android.util.Log
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.leacooking.data.model.room.Ingredient
@@ -11,6 +10,9 @@ import com.android.leacooking.data.repository.IngredientRepository
 import com.android.leacooking.data.repository.RecipePhotoRepository
 import com.android.leacooking.data.repository.RecipeRepository
 import com.android.leacooking.data.repository.RecipeSubcategoryRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import javax.inject.Inject
 
 /** Values of an existing recipe, used to prefill the form in edit mode. */
 data class RecipeForm(
@@ -31,17 +32,19 @@ data class RecipeForm(
     val ingredients: List<Pair<Ingredient, String?>>
 )
 
-@HiltViewModel
-class AddRecipeViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+/**
+ * Backs the recipe editor sheet. [recipeId] is passed in by the sheet (it isn't a navigation
+ * destination, so there are no route arguments): null to create a recipe, an id to edit one.
+ */
+@HiltViewModel(assistedFactory = AddRecipeViewModel.Factory::class)
+class AddRecipeViewModel @AssistedInject constructor(
+    @Assisted private val recipeId: String?,
     private val recipeRepository: RecipeRepository,
     private val recipePhotoRepository: RecipePhotoRepository,
     private val recipeSubcategoryRepository: RecipeSubcategoryRepository,
     private val ingredientRepository: IngredientRepository
 ) : ViewModel() {
 
-    // null when creating a new recipe, the id of the recipe being edited otherwise
-    private val recipeId: String? = savedStateHandle["recipeId"]
     val isEditing: Boolean = recipeId != null
 
     private val _initialForm = MutableStateFlow<RecipeForm?>(null)
@@ -133,6 +136,7 @@ class AddRecipeViewModel @Inject constructor(
                         ingredients = selectedIngredients
                     )
                 }
+                isSaved = true
                 withContext(Dispatchers.Main) { onSaved() }
             } finally {
                 _isSaving.value = false
@@ -169,6 +173,22 @@ class AddRecipeViewModel @Inject constructor(
                 _isUploadingPhoto.value = false
             }
         }
+    }
+
+    // Set once the recipe is saved: from then on the pending photo belongs to the recipe
+    @Volatile
+    private var isSaved = false
+
+    /** Sheet closed without saving: a photo kept for a later upload is now attached to nothing. */
+    override fun onCleared() {
+        if (!isSaved) {
+            _pendingPhotoPath.value?.let { File(it).delete() }
+        }
+    }
+
+    @AssistedFactory
+    interface Factory {
+        fun create(recipeId: String?): AddRecipeViewModel
     }
 
     companion object {

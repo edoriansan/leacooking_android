@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavController
 import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
@@ -60,6 +60,8 @@ import com.android.leacooking.R
 import com.android.leacooking.data.model.room.Ingredient
 import java.io.File
 import java.util.UUID
+
+private const val NEW_RECIPE_KEY = "new_recipe"
 
 private data class IngredientRow(
     val key: Long,
@@ -70,8 +72,12 @@ private data class IngredientRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddRecipeScreen(
-    navController: NavController,
-    viewModel: AddRecipeViewModel = hiltViewModel()
+    recipeId: String?,
+    onSaved: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AddRecipeViewModel = hiltViewModel<AddRecipeViewModel, AddRecipeViewModel.Factory>(
+        key = recipeId ?: NEW_RECIPE_KEY
+    ) { factory -> factory.create(recipeId) }
 ) {
     val context = LocalContext.current
     val subcategories by viewModel.subcategories.collectAsStateWithLifecycle()
@@ -116,11 +122,17 @@ fun AddRecipeScreen(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .padding(16.dp)
+        modifier = modifier
+            .fillMaxWidth()
+            .imePadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     ) {
+        Text(
+            text = if (viewModel.isEditing) "Modifier la recette" else "Nouvelle recette",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
+
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -253,7 +265,7 @@ fun AddRecipeScreen(
                     recipeImg = recipeImg.trim().ifBlank { null },
                     recipeSubcategoryId = subcategory.id,
                     selectedIngredients = selectedIngredients,
-                    onSaved = { navController.popBackStack() }
+                    onSaved = onSaved
                 )
             },
             modifier = Modifier
