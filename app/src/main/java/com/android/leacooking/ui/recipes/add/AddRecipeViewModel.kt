@@ -4,12 +4,12 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.android.leacooking.data.dao.IngredientDao
-import com.android.leacooking.data.dao.RecipeSubcategoryDao
 import com.android.leacooking.data.model.room.Ingredient
 import com.android.leacooking.data.model.room.RecipeSubcategory
+import com.android.leacooking.data.repository.IngredientRepository
 import com.android.leacooking.data.repository.RecipePhotoRepository
 import com.android.leacooking.data.repository.RecipeRepository
+import com.android.leacooking.data.repository.RecipeSubcategoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,8 +24,8 @@ import javax.inject.Inject
 class AddRecipeViewModel @Inject constructor(
     private val recipeRepository: RecipeRepository,
     private val recipePhotoRepository: RecipePhotoRepository,
-    private val recipeSubcategoryDao: RecipeSubcategoryDao,
-    private val ingredientDao: IngredientDao
+    private val recipeSubcategoryRepository: RecipeSubcategoryRepository,
+    private val ingredientRepository: IngredientRepository
 ) : ViewModel() {
 
     private val _subcategories = MutableStateFlow<List<RecipeSubcategory>>(emptyList())
@@ -50,8 +50,8 @@ class AddRecipeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val loadedSubcategories = recipeSubcategoryDao.getAllRecipeSubcategories()
-            val loadedIngredients = ingredientDao.getAllIngredients()
+            val loadedSubcategories = recipeSubcategoryRepository.getAllSubcategories()
+            val loadedIngredients = ingredientRepository.getAllIngredients()
             _subcategories.value = loadedSubcategories
             _ingredients.value = loadedIngredients
         }

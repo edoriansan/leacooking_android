@@ -3,8 +3,8 @@ package com.android.leacooking.ui.home
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.android.leacooking.data.dao.RecipeCategoryDao
 import com.android.leacooking.data.model.room.RecipeCategory
+import com.android.leacooking.data.repository.RecipeCategoryRepository
 import com.android.leacooking.sync.SyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +14,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    private val categoryDao: RecipeCategoryDao,
+    private val recipeCategoryRepository: RecipeCategoryRepository,
     private val syncManager: SyncManager
 ) : ViewModel() {
     private val _categories = MutableStateFlow<List<RecipeCategory>>(emptyList())
@@ -24,8 +24,8 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            categoryDao
-                .getAllRecipeCategories()
+            recipeCategoryRepository
+                .getAllCategories()
                 .collect { categoriesList ->
                     _categories.value = categoriesList
                 }

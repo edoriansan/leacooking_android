@@ -6,12 +6,16 @@ import com.android.leacooking.data.LeaCookingDatabase
 import com.android.leacooking.data.dao.RecipeDao
 import com.android.leacooking.data.dao.RecipeIngredientDao
 import com.android.leacooking.data.dao.SyncQueueDao
+import com.android.leacooking.data.model.custom.FullRecipe
+import com.android.leacooking.data.model.custom.RecipePreview
 import com.android.leacooking.data.model.room.Recipe
 import com.android.leacooking.data.model.room.RecipeIngredient
 import com.android.leacooking.data.model.room.SyncQueueEntity
 import com.android.leacooking.sync.SyncOperation
 import com.android.leacooking.sync.SyncScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -28,6 +32,16 @@ class RecipeRepository @Inject constructor(
     private val recipeIngredientDao: RecipeIngredientDao,
     private val syncQueueDao: SyncQueueDao
 ) {
+    suspend fun getFullRecipe(recipeId: String): FullRecipe = recipeDao.getFullRecipe(recipeId)
+
+    suspend fun getRecipesBySubcategoryId(recipeSubcategoryId: String): List<RecipePreview> =
+        withContext(Dispatchers.IO) {
+            recipeDao.getRecipesBySubcategoryId(recipeSubcategoryId)
+        }
+
+    /** Matches the query against recipe titles and ingredient labels. */
+    suspend fun searchRecipes(query: String): List<RecipePreview> = recipeDao.searchRecipesByIngredient(query)
+
     /** ingredients: ingredientId -> quantity */
     suspend fun createRecipe(
         title: String,
