@@ -43,6 +43,7 @@ fun RecipeScreen(
         viewModel.loadRecipe(recipeId)
     }
 
+    val BOTTOM_CONTENT_PADDING = 32.dp
     val recipe by viewModel.recipe.collectAsStateWithLifecycle()
     val isLandscape = isLandscape()
     // hidden on the "recipe not found" placeholder, which has no id
@@ -93,6 +94,7 @@ fun RecipeScreen(
                         .weight(4f)
                         .fillMaxHeight()
                         .background(Color.White),
+                    contentPadding = PaddingValues(bottom = BOTTOM_CONTENT_PADDING),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -205,6 +207,7 @@ fun RecipeScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize().weight(3f).background(Color.White),
+                contentPadding = PaddingValues(bottom = BOTTOM_CONTENT_PADDING),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 item {
