@@ -2,6 +2,7 @@ package com.android.leacooking.ui.recipes.add
 
 import android.net.Uri
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.leacooking.data.model.room.Ingredient
@@ -20,13 +21,31 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
+/** Values of an existing recipe, used to prefill the form in edit mode. */
+data class RecipeForm(
+    val title: String,
+    val description: String,
+    val parts: Int?,
+    val recipeImg: String?,
+    val recipeSubcategoryId: String,
+    val ingredients: List<Pair<Ingredient, String?>>
+)
+
 @HiltViewModel
 class AddRecipeViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val recipeRepository: RecipeRepository,
     private val recipePhotoRepository: RecipePhotoRepository,
     private val recipeSubcategoryRepository: RecipeSubcategoryRepository,
     private val ingredientRepository: IngredientRepository
 ) : ViewModel() {
+
+    // null when creating a new recipe, the id of the recipe being edited otherwise
+    private val recipeId: String? = savedStateHandle["recipeId"]
+    val isEditing: Boolean = recipeId != null
+
+    private val _initialForm = MutableStateFlow<RecipeForm?>(null)
+    val initialForm: StateFlow<RecipeForm?> = _initialForm.asStateFlow()
 
     private val _subcategories = MutableStateFlow<List<RecipeSubcategory>>(emptyList())
     val subcategories: StateFlow<List<RecipeSubcategory>> = _subcategories.asStateFlow()
@@ -54,7 +73,27 @@ class AddRecipeViewModel @Inject constructor(
             val loadedIngredients = ingredientRepository.getAllIngredients()
             _subcategories.value = loadedSubcategories
             _ingredients.value = loadedIngredients
+
+            recipeId?.let { loadRecipeForm(it, loadedIngredients) }
         }
+    }
+
+    private suspend fun loadRecipeForm(recipeId: String, availableIngredients: List<Ingredient>) {
+        val fullRecipe = runCatching { recipeRepository.getFullRecipe(recipeId) }
+            .onFailure { Log.e(TAG, "Recipe $recipeId not found for editing: ${it.message}") }
+            .getOrNull() ?: return
+
+        val ingredientsById = availableIngredients.associateBy { it.id }
+        _initialForm.value = RecipeForm(
+            title = fullRecipe.recipe.title,
+            description = fullRecipe.recipe.description,
+            parts = fullRecipe.recipe.parts,
+            recipeImg = fullRecipe.recipe.recipeImg,
+            recipeSubcategoryId = fullRecipe.recipe.recipeSubcategoryId,
+            ingredients = fullRecipe.ingredients.mapNotNull { line ->
+                ingredientsById[line.id_ingredient]?.let { it to line.quantity }
+            }
+        )
     }
 
     fun saveRecipe(
@@ -71,15 +110,29 @@ class AddRecipeViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             _isSaving.value = true
             try {
-                recipeRepository.createRecipe(
-                    title = title,
-                    description = description,
-                    parts = parts,
-                    recipeImg = recipeImg,
-                    pendingPhotoPath = _pendingPhotoPath.value,
-                    recipeSubcategoryId = recipeSubcategoryId,
-                    ingredients = selectedIngredients
-                )
+                val editedRecipeId = recipeId
+                if (editedRecipeId != null) {
+                    recipeRepository.updateRecipe(
+                        recipeId = editedRecipeId,
+                        title = title,
+                        description = description,
+                        parts = parts,
+                        recipeImg = recipeImg,
+                        pendingPhotoPath = _pendingPhotoPath.value,
+                        recipeSubcategoryId = recipeSubcategoryId,
+                        ingredients = selectedIngredients
+                    )
+                } else {
+                    recipeRepository.createRecipe(
+                        title = title,
+                        description = description,
+                        parts = parts,
+                        recipeImg = recipeImg,
+                        pendingPhotoPath = _pendingPhotoPath.value,
+                        recipeSubcategoryId = recipeSubcategoryId,
+                        ingredients = selectedIngredients
+                    )
+                }
                 withContext(Dispatchers.Main) { onSaved() }
             } finally {
                 _isSaving.value = false

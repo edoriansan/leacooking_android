@@ -115,7 +115,11 @@ fun MainNavigation() {
             ) { backStackEntry ->
                 val recipeId = backStackEntry.arguments?.getString("recipeId")
                     ?: error("Missing recipeId")
-                RecipeScreen(recipeId = recipeId)
+                RecipeScreen(
+                    recipeId = recipeId,
+                    onEditClick = { navController.navigate("${Screen.ADD_RECIPE.route}?recipeId=$recipeId") },
+                    onDeleted = { navController.popBackStack() }
+                )
             }
 
             composable("${Screen.RECIPE_SEARCH.route}/{query}") { backStackEntry ->
@@ -123,7 +127,15 @@ fun MainNavigation() {
                 RecipesSearchScreen(query = query, navController = navController)
             }
 
-            composable(Screen.ADD_RECIPE.route) {
+            // recipeId is optional: absent to create a recipe, set to edit an existing one
+            composable(
+                route = "${Screen.ADD_RECIPE.route}?recipeId={recipeId}",
+                arguments = listOf(navArgument("recipeId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                })
+            ) {
                 AddRecipeScreen(navController = navController)
             }
         }

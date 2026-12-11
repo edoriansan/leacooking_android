@@ -4,10 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +34,8 @@ import kotlin.collections.forEach
 fun RecipeScreen(
     modifier: Modifier = Modifier,
     recipeId: String,
+    onEditClick: () -> Unit,
+    onDeleted: () -> Unit,
     viewModel: RecipeViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(recipeId) {
@@ -37,6 +44,20 @@ fun RecipeScreen(
 
     val recipe by viewModel.recipe.collectAsStateWithLifecycle()
     val isLandscape = isLandscape()
+    // hidden on the "recipe not found" placeholder, which has no id
+    val canEdit = recipe.recipe.id.isNotEmpty()
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    if (showDeleteDialog) {
+        DeleteRecipeDialog(
+            recipeTitle = recipe.recipe.title,
+            onConfirm = {
+                showDeleteDialog = false
+                viewModel.deleteRecipe(onDeleted)
+            },
+            onDismiss = { showDeleteDialog = false }
+        )
+    }
 
     Column(
         modifier = modifier.fillMaxSize()
@@ -103,6 +124,10 @@ fun RecipeScreen(
                                 imageVector = Icons.Default.Person,
                                 contentDescription = "Person Icon"
                             )
+                            if (canEdit) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                RecipeActions(onEditClick = onEditClick, onDeleteClick = { showDeleteDialog = true })
+                            }
                         }
                     }
 
@@ -206,6 +231,10 @@ fun RecipeScreen(
                             imageVector = Icons.Default.Person,
                             contentDescription = "Person Icon"
                         )
+                        if (canEdit) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            RecipeActions(onEditClick = onEditClick, onDeleteClick = { showDeleteDialog = true })
+                        }
                     }
                 }
 
@@ -256,6 +285,35 @@ fun RecipeScreen(
             }
         }
     }
+}
+
+@Composable
+private fun RecipeActions(onEditClick: () -> Unit, onDeleteClick: () -> Unit) {
+    IconButton(onClick = onEditClick) {
+        Icon(imageVector = Icons.Default.Edit, contentDescription = "Modifier la recette")
+    }
+    IconButton(onClick = onDeleteClick) {
+        Icon(imageVector = Icons.Default.Delete, contentDescription = "Supprimer la recette")
+    }
+}
+
+@Composable
+private fun DeleteRecipeDialog(recipeTitle: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Supprimer la recette ?") },
+        text = { Text("« $recipeTitle » sera supprimée définitivement.") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Supprimer", color = Color(179, 38, 30))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annuler")
+            }
+        }
+    )
 }
 
 @Composable

@@ -101,6 +101,7 @@ class RecipeRepository @Inject constructor(
         description: String,
         parts: Int?,
         recipeImg: String?,
+        pendingPhotoPath: String?,
         recipeSubcategoryId: String,
         ingredients: List<Pair<String, String?>>
     ) {
@@ -108,6 +109,18 @@ class RecipeRepository @Inject constructor(
 
         database.withTransaction {
             val existing = recipeDao.getRecipeById(recipeId) ?: return@withTransaction
+
+            // A newly picked photo that couldn't be uploaded replaces the previous pending one; an
+            // image changed by any other means (uploaded photo, typed URL) makes the old pending
+            // photo obsolete, otherwise its later upload would overwrite the user's newer choice
+            val newPendingPhotoPath = when {
+                pendingPhotoPath != null -> pendingPhotoPath
+                recipeImg != existing.recipeImg -> null
+                else -> existing.pendingPhotoPath
+            }
+            existing.pendingPhotoPath
+                ?.takeIf { it != newPendingPhotoPath }
+                ?.let { File(it).delete() }
 
             // Never bump `version` locally — it must keep reflecting the last version the server
             // told us about, since that's exactly what push sends for the optimistic-concurrency check.
@@ -117,6 +130,7 @@ class RecipeRepository @Inject constructor(
                     description = description,
                     parts = parts,
                     recipeImg = recipeImg,
+                    pendingPhotoPath = newPendingPhotoPath,
                     recipeSubcategoryId = recipeSubcategoryId,
                     updatedAt = now
                 )

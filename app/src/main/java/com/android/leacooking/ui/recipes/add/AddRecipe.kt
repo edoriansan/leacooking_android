@@ -51,7 +51,6 @@ import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import com.android.leacooking.data.model.room.Ingredient
-import com.android.leacooking.data.model.room.RecipeSubcategory
 import java.io.File
 import java.util.UUID
 
@@ -73,15 +72,41 @@ fun AddRecipeScreen(
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val isUploadingPhoto by viewModel.isUploadingPhoto.collectAsStateWithLifecycle()
     val photoUploadError by viewModel.photoUploadError.collectAsStateWithLifecycle()
+    val initialForm by viewModel.initialForm.collectAsStateWithLifecycle()
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var parts by remember { mutableStateOf("") }
     var recipeImg by remember { mutableStateOf("") }
-    var selectedSubcategory by remember { mutableStateOf<RecipeSubcategory?>(null) }
+    var selectedSubcategoryId by remember { mutableStateOf<String?>(null) }
+    val selectedSubcategory = subcategories.firstOrNull { it.id == selectedSubcategoryId }
 
     var nextRowKey by remember { mutableStateOf(1L) }
     val ingredientRows = remember { mutableStateListOf(IngredientRow(key = 0L)) }
+
+    // Edit mode: fill the form once with the recipe's current values
+    var isPrefilled by remember { mutableStateOf(false) }
+    LaunchedEffect(initialForm) {
+        val form = initialForm ?: return@LaunchedEffect
+        if (isPrefilled) return@LaunchedEffect
+
+        title = form.title
+        description = form.description
+        parts = form.parts?.toString() ?: ""
+        recipeImg = form.recipeImg ?: ""
+        selectedSubcategoryId = form.recipeSubcategoryId
+
+        ingredientRows.clear()
+        form.ingredients.forEach { (ingredient, quantity) ->
+            ingredientRows.add(IngredientRow(key = nextRowKey, ingredient = ingredient, quantity = quantity ?: ""))
+            nextRowKey += 1
+        }
+        if (ingredientRows.isEmpty()) {
+            ingredientRows.add(IngredientRow(key = nextRowKey))
+            nextRowKey += 1
+        }
+        isPrefilled = true
+    }
 
     Column(
         modifier = Modifier
@@ -158,7 +183,7 @@ fun AddRecipeScreen(
                             DropdownMenuItem(
                                 text = { Text(subcategory.recipeSubcategoryLabel) },
                                 onClick = {
-                                    selectedSubcategory = subcategory
+                                    selectedSubcategoryId = subcategory.id
                                     expanded = false
                                 }
                             )
@@ -202,7 +227,8 @@ fun AddRecipeScreen(
         }
 
         Button(
-            enabled = !isSaving,
+            // in edit mode, wait for the form to be filled so an empty form can't overwrite the recipe
+            enabled = !isSaving && (!viewModel.isEditing || isPrefilled),
             onClick = {
                 if (title.isBlank()) {
                     Toast.makeText(context, "Le nom de la recette est obligatoire", Toast.LENGTH_SHORT).show()
@@ -439,7 +465,7 @@ private fun IngredientRowEditor(
         OutlinedTextField(
             value = row.quantity,
             onValueChange = onQuantityChanged,
-            label = { Text("Quantité") },
+            label = { Text("Qté") },
             modifier = Modifier.weight(1f)
         )
 

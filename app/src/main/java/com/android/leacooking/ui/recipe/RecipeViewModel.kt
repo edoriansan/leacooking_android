@@ -32,6 +32,16 @@ class RecipeViewModel @Inject constructor(
         }
     }
 
+    fun deleteRecipe(onDeleted: () -> Unit) {
+        val recipeId = _recipe.value.recipe.id
+        if (recipeId.isEmpty()) return
+
+        viewModelScope.launch {
+            recipeRepository.deleteRecipe(recipeId)
+            onDeleted()
+        }
+    }
+
     private fun notFoundRecipe(): FullRecipe = FullRecipe(
         recipe = Recipe(
             id = "",
