@@ -1,0 +1,202 @@
+package com.android.leacooking.data.repository
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.android.leacooking.data.LeaCookingDatabase
+import com.android.leacooking.data.dao.RecipeDao
+import com.android.leacooking.data.dao.RecipeIngredientDao
+import com.android.leacooking.data.dao.SyncQueueDao
+import com.android.leacooking.data.model.custom.FullRecipe
+import com.android.leacooking.data.model.custom.RecipePreview
+import com.android.leacooking.data.model.room.Recipe
+import com.android.leacooking.data.model.room.RecipeIngredient
+import com.android.leacooking.data.model.room.SyncQueueEntity
+import com.android.leacooking.sync.SyncOperation
+import com.android.leacooking.sync.SyncScheduler
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+
+/**
+ * A local write (create/update/delete) and its SyncQueue entry must land in the same transaction
+ * (spans two DAOs, so a DAO-level @Transaction alone isn't enough) or a crash between the two
+ * could silently drop a change without ever queuing it for sync.
+ */
+class RecipeRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val database: LeaCookingDatabase,
+    private val recipeDao: RecipeDao,
+    private val recipeIngredientDao: RecipeIngredientDao,
+    private val syncQueueDao: SyncQueueDao
+) {
+    suspend fun getFullRecipe(recipeId: String): FullRecipe = recipeDao.getFullRecipe(recipeId)
+
+    suspend fun getRecipesBySubcategoryId(recipeSubcategoryId: String): List<RecipePreview> =
+        withContext(Dispatchers.IO) {
+            recipeDao.getRecipesBySubcategoryId(recipeSubcategoryId)
+        }
+
+    /** Matches the query against recipe titles and ingredient labels. */
+    suspend fun searchRecipes(query: String): List<RecipePreview> = recipeDao.searchRecipesByIngredient(query)
+
+    /** ingredients: ingredientId -> quantity */
+    suspend fun createRecipe(
+        title: String,
+        description: String?,
+        parts: Int?,
+        recipeImg: String?,
+        pendingPhotoPath: String?,
+        recipeSubcategoryId: String,
+        ingredients: List<Pair<String, String?>>
+    ): String {
+        val recipeId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+
+        database.withTransaction {
+            recipeDao.insert(
+                Recipe(
+                    id = recipeId,
+                    title = title,
+                    parts = parts,
+                    recipeImg = recipeImg,
+                    pendingPhotoPath = pendingPhotoPath,
+                    description = description,
+                    recipeSubcategoryId = recipeSubcategoryId,
+                    createdAt = now,
+                    updatedAt = now,
+                    version = 0L,
+                    deleted = false
+                )
+            )
+
+            ingredients.forEach { (ingredientId, quantity) ->
+                recipeIngredientDao.insert(
+                    RecipeIngredient(
+                        id = UUID.randomUUID().toString(),
+                        recipeId = recipeId,
+                        ingredientId = ingredientId,
+                        quantity = quantity,
+                        createdAt = now,
+                        updatedAt = now,
+                        version = 0L,
+                        deleted = false
+                    )
+                )
+            }
+
+            enqueue(recipeId, SyncOperation.CREATE, now)
+        }
+
+        SyncScheduler.scheduleAfterWrite(context)
+        return recipeId
+    }
+
+    /** ingredients: ingredientId -> quantity */
+    suspend fun updateRecipe(
+        recipeId: String,
+        title: String,
+        description: String?,
+        parts: Int?,
+        recipeImg: String?,
+        pendingPhotoPath: String?,
+        recipeSubcategoryId: String,
+        ingredients: List<Pair<String, String?>>
+    ) {
+        val now = System.currentTimeMillis()
+
+        database.withTransaction {
+            val existing = recipeDao.getRecipeById(recipeId) ?: return@withTransaction
+
+            // A newly picked photo that couldn't be uploaded replaces the previous pending one; an
+            // image changed by any other means (uploaded photo, typed URL) makes the old pending
+            // photo obsolete, otherwise its later upload would overwrite the user's newer choice
+            val newPendingPhotoPath = when {
+                pendingPhotoPath != null -> pendingPhotoPath
+                recipeImg != existing.recipeImg -> null
+                else -> existing.pendingPhotoPath
+            }
+            existing.pendingPhotoPath
+                ?.takeIf { it != newPendingPhotoPath }
+                ?.let { File(it).delete() }
+
+            // Never bump `version` locally — it must keep reflecting the last version the server
+            // told us about, since that's exactly what push sends for the optimistic-concurrency check.
+            recipeDao.update(
+                existing.copy(
+                    title = title,
+                    description = description,
+                    parts = parts,
+                    recipeImg = recipeImg,
+                    pendingPhotoPath = newPendingPhotoPath,
+                    recipeSubcategoryId = recipeSubcategoryId,
+                    updatedAt = now
+                )
+            )
+
+            val currentIngredients = recipeIngredientDao.getByRecipeId(recipeId)
+            val currentByIngredientId = currentIngredients.associateBy { it.ingredientId }
+            val keptIngredientIds = ingredients.map { it.first }.toSet()
+
+            ingredients.forEach { (ingredientId, quantity) ->
+                val current = currentByIngredientId[ingredientId]
+                if (current != null) {
+                    recipeIngredientDao.update(current.copy(quantity = quantity, updatedAt = now))
+                } else {
+                    recipeIngredientDao.insert(
+                        RecipeIngredient(
+                            id = UUID.randomUUID().toString(),
+                            recipeId = recipeId,
+                            ingredientId = ingredientId,
+                            quantity = quantity,
+                            createdAt = now,
+                            updatedAt = now,
+                            version = 0L,
+                            deleted = false
+                        )
+                    )
+                }
+            }
+
+            currentIngredients
+                .filter { it.ingredientId !in keptIngredientIds }
+                .forEach { recipeIngredientDao.update(it.copy(deleted = true, updatedAt = now)) }
+
+            enqueue(recipeId, SyncOperation.UPDATE, now)
+        }
+
+        SyncScheduler.scheduleAfterWrite(context)
+    }
+
+    suspend fun deleteRecipe(recipeId: String) {
+        val now = System.currentTimeMillis()
+
+        database.withTransaction {
+            val existing = recipeDao.getRecipeById(recipeId) ?: return@withTransaction
+
+            // deleting the recipe means its pending photo (if any) will never be needed
+            // drop the local file now instead of leaving SyncManager to retry an upload for
+            // an entity thats about to be deleted server-side
+            existing.pendingPhotoPath?.let { File(it).delete() }
+
+            recipeDao.update(existing.copy(deleted = true, updatedAt = now, pendingPhotoPath = null))
+            enqueue(recipeId, SyncOperation.DELETE, now)
+        }
+
+        SyncScheduler.scheduleAfterWrite(context)
+    }
+
+    private suspend fun enqueue(recipeId: String, operation: SyncOperation, now: Long) {
+        syncQueueDao.insert(
+            SyncQueueEntity(
+                id = UUID.randomUUID().toString(),
+                entityName = "recipe",
+                entityId = recipeId,
+                operation = operation.name,
+                createdAt = now
+            )
+        )
+    }
+}

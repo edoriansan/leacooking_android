@@ -15,6 +15,6 @@ interface RecipeCategoryDao {
     @Query("SELECT count(*) FROM recipe_category")
     suspend fun countRecipeCategories(): Int
 
-    @Query("SELECT * FROM recipe_category")
+    @Query("SELECT * FROM recipe_category WHERE deleted = 0")
     fun getAllRecipeCategories(): Flow<List<RecipeCategory>>
 }

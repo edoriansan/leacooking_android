@@ -14,6 +14,6 @@ interface IngredientDao {
     @Query("SELECT count(*) FROM ingredient")
     suspend fun countIngredients(): Int
 
-    @Query("SELECT * FROM ingredient")
+    @Query("SELECT * FROM ingredient WHERE deleted = 0")
     fun getAllIngredients(): List<Ingredient>
 }

@@ -7,6 +7,8 @@ import com.android.leacooking.data.dao.RecipeCategoryDao
 import com.android.leacooking.data.dao.RecipeDao
 import com.android.leacooking.data.dao.RecipeIngredientDao
 import com.android.leacooking.data.dao.RecipeSubcategoryDao
+import com.android.leacooking.data.dao.SyncMetadataDao
+import com.android.leacooking.data.dao.SyncQueueDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -52,5 +54,15 @@ object DatabaseModule {
     @Provides
     fun provideRecipeSubcategoryDao(database: LeaCookingDatabase): RecipeSubcategoryDao {
         return database.recipeRecipeSubcategoryDao()
+    }
+
+    @Provides
+    fun provideSyncQueueDao(database: LeaCookingDatabase): SyncQueueDao {
+        return database.syncQueueDao()
+    }
+
+    @Provides
+    fun provideSyncMetadataDao(database: LeaCookingDatabase): SyncMetadataDao {
+        return database.syncMetadataDao()
     }
 }

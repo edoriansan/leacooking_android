@@ -4,10 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +33,9 @@ import kotlin.collections.forEach
 @Composable
 fun RecipeScreen(
     modifier: Modifier = Modifier,
-    recipeId: Long,
+    recipeId: String,
+    onEditClick: () -> Unit,
+    onDeleted: () -> Unit,
     viewModel: RecipeViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(recipeId) {
@@ -37,6 +44,20 @@ fun RecipeScreen(
 
     val recipe by viewModel.recipe.collectAsStateWithLifecycle()
     val isLandscape = isLandscape()
+    // hidden on the "recipe not found" placeholder, which has no id
+    val canEdit = recipe.recipe.id.isNotEmpty()
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    if (showDeleteDialog) {
+        DeleteRecipeDialog(
+            recipeTitle = recipe.recipe.title,
+            onConfirm = {
+                showDeleteDialog = false
+                viewModel.deleteRecipe(onDeleted)
+            },
+            onDismiss = { showDeleteDialog = false }
+        )
+    }
 
     Column(
         modifier = modifier.fillMaxSize()
@@ -47,7 +68,7 @@ fun RecipeScreen(
                     .fillMaxWidth()
             ) {
                 SubcomposeAsyncImage(
-                    model = recipe.recipe.recipeImg,
+                    model = recipe.recipe.displayImage,
                     contentDescription = "Image de la recette",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -94,15 +115,21 @@ fun RecipeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(16.dp).fillMaxWidth()
                         ) {
-                            Text(
-                                text = recipe.recipe.parts.toString(),
-                                modifier = Modifier.padding(end = 8.dp),
-                                fontFamily = customFontFamily
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Person Icon"
-                            )
+                            recipe.recipe.parts?.let { parts ->
+                                Text(
+                                    text = parts.toString(),
+                                    modifier = Modifier.padding(end = 8.dp),
+                                    fontFamily = customFontFamily
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = "Person Icon"
+                                )
+                            }
+                            if (canEdit) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                RecipeActions(onEditClick = onEditClick, onDeleteClick = { showDeleteDialog = true })
+                            }
                         }
                     }
 
@@ -133,27 +160,30 @@ fun RecipeScreen(
                         }
                     }
 
-                    item {
-                        TitleWithLine(text = "Recette")
-                    }
-                    item {
-                        Row(
-                            horizontalArrangement = Arrangement.Start,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(32.dp, 8.dp)
-                        ) {
-                            Text(
-                                text = recipe.recipe.description,
-                                fontFamily = customFontFamily,
-                                modifier = Modifier.padding(end = 8.dp)
-                            )
+                    // recipes without steps have a null description: skip the whole section
+                    recipe.recipe.description?.takeIf { it.isNotBlank() }?.let { description ->
+                        item {
+                            TitleWithLine(text = "Recette")
+                        }
+                        item {
+                            Row(
+                                horizontalArrangement = Arrangement.Start,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(32.dp, 8.dp)
+                            ) {
+                                Text(
+                                    text = description,
+                                    fontFamily = customFontFamily,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         } else {
             SubcomposeAsyncImage(
-                model = recipe.recipe.recipeImg,
+                model = recipe.recipe.displayImage,
                 contentDescription = "Image de la recette",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -196,16 +226,22 @@ fun RecipeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(16.dp).fillMaxWidth()
                     ) {
-                        Text(
-                            text = recipe.recipe.parts.toString(),
-                            modifier = Modifier.padding(end = 8.dp),
-                            fontFamily = customFontFamily,
-                            fontSize = 18.sp,
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Person Icon"
-                        )
+                        recipe.recipe.parts?.let { parts ->
+                            Text(
+                                text = parts.toString(),
+                                modifier = Modifier.padding(end = 8.dp),
+                                fontFamily = customFontFamily,
+                                fontSize = 18.sp,
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Person Icon"
+                            )
+                        }
+                        if (canEdit) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            RecipeActions(onEditClick = onEditClick, onDeleteClick = { showDeleteDialog = true })
+                        }
                     }
                 }
 
@@ -236,26 +272,58 @@ fun RecipeScreen(
                     }
                 }
 
-                item {
-                    TitleWithLine(text = "Recette")
-                }
-                item {
-                    Row(
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(32.dp, 8.dp)
-                    ) {
-                        Text(
-                            text = recipe.recipe.description,
-                            fontFamily = customFontFamily,
-                            fontSize = 18.sp,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
+                // recipes without steps have a null description: skip the whole section
+                recipe.recipe.description?.takeIf { it.isNotBlank() }?.let { description ->
+                    item {
+                        TitleWithLine(text = "Recette")
+                    }
+                    item {
+                        Row(
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(32.dp, 8.dp)
+                        ) {
+                            Text(
+                                text = description,
+                                fontFamily = customFontFamily,
+                                fontSize = 18.sp,
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun RecipeActions(onEditClick: () -> Unit, onDeleteClick: () -> Unit) {
+    IconButton(onClick = onEditClick) {
+        Icon(imageVector = Icons.Default.Edit, contentDescription = "Modifier la recette")
+    }
+    IconButton(onClick = onDeleteClick) {
+        Icon(imageVector = Icons.Default.Delete, contentDescription = "Supprimer la recette")
+    }
+}
+
+@Composable
+private fun DeleteRecipeDialog(recipeTitle: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Supprimer la recette ?") },
+        text = { Text("« $recipeTitle » sera supprimée définitivement.") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Supprimer", color = Color(179, 38, 30))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annuler")
+            }
+        }
+    )
 }
 
 @Composable

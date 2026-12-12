@@ -3,6 +3,10 @@ package com.android.leacooking.ui
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +26,7 @@ import com.android.leacooking.ui.shared.topBar.SearchDialog
 import com.android.leacooking.ui.home.HomeScreen
 import com.android.leacooking.ui.recipe.RecipeScreen
 import com.android.leacooking.ui.recipes.RecipesScreen
+import com.android.leacooking.ui.recipes.add.AddRecipeScreen
 import com.android.leacooking.ui.recipes.search.RecipesSearchScreen
 import com.android.leacooking.ui.subcategories.SubCategoriesScreen
 
@@ -30,7 +35,8 @@ enum class Screen(val route: String) {
     SUBCATEGORIES("subcategories"),
     RECIPES("recipes"),
     RECIPE("recipe"),
-    RECIPE_SEARCH("recipes_search");
+    RECIPE_SEARCH("recipes_search"),
+    ADD_RECIPE("add_recipe");
 
     override fun toString(): String {
         return route
@@ -63,6 +69,19 @@ fun MainNavigation() {
                     }
                 }
             )
+        },
+
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    navController.navigate(Screen.ADD_RECIPE.route)
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Ajouter une recette"
+                )
+            }
         }
     ) { innerPadding ->
         NavHost(
@@ -76,32 +95,48 @@ fun MainNavigation() {
 
             composable(
                 route = "${Screen.SUBCATEGORIES.route}/{categoryId}",
-                arguments = listOf(navArgument("categoryId") { type = NavType.LongType })
+                arguments = listOf(navArgument("categoryId") { type = NavType.StringType })
             ) { backStackEntry ->
-                val categoryId = backStackEntry.arguments?.getLong("categoryId")
-                    ?: error("categoryId manquant")
+                val categoryId = backStackEntry.arguments?.getString("categoryId")
+                    ?: error("Missing categoryId")
                 SubCategoriesScreen(categoryId = categoryId, navController = navController)
             }
 
             composable("${Screen.RECIPES.route}/{recipeSubcategoryId}",
-                arguments = listOf(navArgument("recipeSubcategoryId") { type = NavType.LongType })
+                arguments = listOf(navArgument("recipeSubcategoryId") { type = NavType.StringType })
             ) { backStackEntry ->
-                val recipeSubcategoryId = backStackEntry.arguments?.getLong("recipeSubcategoryId")
-                    ?: error("recipeSubcategoryId manquant")
+                val recipeSubcategoryId = backStackEntry.arguments?.getString("recipeSubcategoryId")
+                    ?: error("Missing recipeSubcategoryId")
                 RecipesScreen(recipeSubcategoryId = recipeSubcategoryId, navController = navController)
             }
 
             composable("${Screen.RECIPE.route}/{recipeId}",
-                arguments = listOf(navArgument("recipeId") { type = NavType.LongType })
+                arguments = listOf(navArgument("recipeId") { type = NavType.StringType })
             ) { backStackEntry ->
-                val recipeId = backStackEntry.arguments?.getLong("recipeId")
-                    ?: error("recipeId manquant")
-                RecipeScreen(recipeId = recipeId)
+                val recipeId = backStackEntry.arguments?.getString("recipeId")
+                    ?: error("Missing recipeId")
+                RecipeScreen(
+                    recipeId = recipeId,
+                    onEditClick = { navController.navigate("${Screen.ADD_RECIPE.route}?recipeId=$recipeId") },
+                    onDeleted = { navController.popBackStack() }
+                )
             }
 
             composable("${Screen.RECIPE_SEARCH.route}/{query}") { backStackEntry ->
                 val query = backStackEntry.arguments?.getString("query") ?: ""
                 RecipesSearchScreen(query = query, navController = navController)
+            }
+
+            // recipeId is optional: absent to create a recipe, set to edit an existing one
+            composable(
+                route = "${Screen.ADD_RECIPE.route}?recipeId={recipeId}",
+                arguments = listOf(navArgument("recipeId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                })
+            ) {
+                AddRecipeScreen(navController = navController)
             }
         }
     }
