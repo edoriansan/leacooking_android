@@ -115,15 +115,17 @@ fun RecipeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(16.dp).fillMaxWidth()
                         ) {
-                            Text(
-                                text = recipe.recipe.parts.toString(),
-                                modifier = Modifier.padding(end = 8.dp),
-                                fontFamily = customFontFamily
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Person Icon"
-                            )
+                            recipe.recipe.parts?.let { parts ->
+                                Text(
+                                    text = parts.toString(),
+                                    modifier = Modifier.padding(end = 8.dp),
+                                    fontFamily = customFontFamily
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = "Person Icon"
+                                )
+                            }
                             if (canEdit) {
                                 Spacer(modifier = Modifier.weight(1f))
                                 RecipeActions(onEditClick = onEditClick, onDeleteClick = { showDeleteDialog = true })
@@ -221,16 +223,18 @@ fun RecipeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(16.dp).fillMaxWidth()
                     ) {
-                        Text(
-                            text = recipe.recipe.parts.toString(),
-                            modifier = Modifier.padding(end = 8.dp),
-                            fontFamily = customFontFamily,
-                            fontSize = 18.sp,
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Person Icon"
-                        )
+                        recipe.recipe.parts?.let { parts ->
+                            Text(
+                                text = parts.toString(),
+                                modifier = Modifier.padding(end = 8.dp),
+                                fontFamily = customFontFamily,
+                                fontSize = 18.sp,
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Person Icon"
+                            )
+                        }
                         if (canEdit) {
                             Spacer(modifier = Modifier.weight(1f))
                             RecipeActions(onEditClick = onEditClick, onDeleteClick = { showDeleteDialog = true })
