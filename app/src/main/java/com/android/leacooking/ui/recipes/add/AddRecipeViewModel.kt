@@ -27,7 +27,6 @@ data class RecipeForm(
     val title: String,
     val description: String,
     val parts: Int?,
-    val recipeImg: String?,
     val recipeSubcategoryId: String,
     val ingredients: List<Pair<Ingredient, String?>>
 )
@@ -57,16 +56,28 @@ class AddRecipeViewModel @Inject constructor(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
-    private val _isUploadingPhoto = MutableStateFlow(false)
-    val isUploadingPhoto: StateFlow<Boolean> = _isUploadingPhoto.asStateFlow()
+    // The recipe photo is never uploaded from the form: a picked photo is only kept on the device
+    // (pendingPhotoPath) and SyncManager uploads it once the recipe is saved. Picking several photos
+    // or removing one therefore never sends or stores anything on the server.
 
-    private val _photoUploadError = MutableStateFlow<String?>(null)
-    val photoUploadError: StateFlow<String?> = _photoUploadError.asStateFlow()
+    /** Server URL of the recipe's current, already uploaded photo. */
+    private val _recipeImg = MutableStateFlow<String?>(null)
+    val recipeImg: StateFlow<String?> = _recipeImg.asStateFlow()
 
-    // Local path of a photo that couldnt be uploaded yet, saved on the recipe
-    // so SyncManager can retry the upload on the next sync cycle instead of losing the photo
+    /** Local photo waiting to be uploaded; takes precedence over [recipeImg]. */
     private val _pendingPhotoPath = MutableStateFlow<String?>(null)
     val pendingPhotoPath: StateFlow<String?> = _pendingPhotoPath.asStateFlow()
+
+    private val _photoError = MutableStateFlow<String?>(null)
+    val photoError: StateFlow<String?> = _photoError.asStateFlow()
+
+    // Pending photo the recipe already had when the form opened: it belongs to the saved recipe,
+    // so only photos picked in this form may be deleted when replaced, removed or abandoned
+    private var initialPendingPhotoPath: String? = null
+
+    // Set once the recipe is saved: from then on the pending photo belongs to the recipe
+    @Volatile
+    private var isSaved = false
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -85,11 +96,13 @@ class AddRecipeViewModel @Inject constructor(
             .getOrNull() ?: return
 
         val ingredientsById = availableIngredients.associateBy { it.id }
+        _recipeImg.value = fullRecipe.recipe.recipeImg
+        _pendingPhotoPath.value = fullRecipe.recipe.pendingPhotoPath
+        initialPendingPhotoPath = fullRecipe.recipe.pendingPhotoPath
         _initialForm.value = RecipeForm(
             title = fullRecipe.recipe.title,
             description = fullRecipe.recipe.description.orEmpty(),
             parts = fullRecipe.recipe.parts,
-            recipeImg = fullRecipe.recipe.recipeImg,
             recipeSubcategoryId = fullRecipe.recipe.recipeSubcategoryId,
             ingredients = fullRecipe.ingredients.mapNotNull { line ->
                 ingredientsById[line.id_ingredient]?.let { it to line.quantity }
@@ -101,7 +114,6 @@ class AddRecipeViewModel @Inject constructor(
         title: String,
         description: String?,
         parts: Int?,
-        recipeImg: String?,
         recipeSubcategoryId: String,
         ingredientInputs: List<RecipeIngredientInput>,
         onSaved: () -> Unit
@@ -118,7 +130,7 @@ class AddRecipeViewModel @Inject constructor(
                         title = title,
                         description = description,
                         parts = parts,
-                        recipeImg = recipeImg,
+                        recipeImg = _recipeImg.value,
                         pendingPhotoPath = _pendingPhotoPath.value,
                         recipeSubcategoryId = recipeSubcategoryId,
                         ingredientInputs = ingredientInputs
@@ -128,12 +140,13 @@ class AddRecipeViewModel @Inject constructor(
                         title = title,
                         description = description,
                         parts = parts,
-                        recipeImg = recipeImg,
+                        recipeImg = _recipeImg.value,
                         pendingPhotoPath = _pendingPhotoPath.value,
                         recipeSubcategoryId = recipeSubcategoryId,
                         ingredientInputs = ingredientInputs
                     )
                 }
+                isSaved = true
                 withContext(Dispatchers.Main) { onSaved() }
             } finally {
                 _isSaving.value = false
@@ -141,40 +154,51 @@ class AddRecipeViewModel @Inject constructor(
         }
     }
 
-    fun uploadPhoto(uri: Uri, onUploaded: (String) -> Unit) {
-        if (_isUploadingPhoto.value) return
-        val supersededPendingPath = _pendingPhotoPath.value
-
+    /**
+     * Keeps the picked photo on the device until the recipe is saved. [temporaryFile] is the
+     * camera's capture file, deleted once copied.
+     */
+    fun onPhotoPicked(uri: Uri, temporaryFile: File? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            _isUploadingPhoto.value = true
-            _photoUploadError.value = null
+            _photoError.value = null
             try {
                 val localPath = recipePhotoRepository.persistPickedPhoto(uri)
-                recipePhotoRepository.uploadFromLocalPath(localPath)
-                    .onSuccess { url ->
-                        _pendingPhotoPath.value = null
-                        withContext(Dispatchers.Main) { onUploaded(url) }
-                    }
-                    .onFailure { error ->
-                        // kept locally instead of dropped: SyncManager retries it on the next
-                        // sync cycle (app start/after write/periodic), same as everything else
-                        _pendingPhotoPath.value = localPath
-                        Log.e(TAG, "Photo upload failed, kept locally for retry: ${error.message}")
-                        _photoUploadError.value = PHOTO_UPLOAD_ERROR_MESSAGE
-                    }
-                supersededPendingPath?.let { File(it).delete() }
+                deletePhotoPickedHere(_pendingPhotoPath.value)
+                _pendingPhotoPath.value = localPath
+                _recipeImg.value = null
             } catch (e: Exception) {
-                Log.e(TAG, "Photo upload failed: ${e.message}")
-                _photoUploadError.value = PHOTO_UPLOAD_ERROR_MESSAGE
+                Log.e(TAG, "Picked photo could not be read: ${e.message}")
+                _photoError.value = PHOTO_READ_ERROR_MESSAGE
             } finally {
-                _isUploadingPhoto.value = false
+                temporaryFile?.delete()
             }
+        }
+    }
+
+    /** Leaves the recipe without photo; the server deletes the old one when the change is synced. */
+    fun removePhoto() {
+        deletePhotoPickedHere(_pendingPhotoPath.value)
+        _pendingPhotoPath.value = null
+        _recipeImg.value = null
+        _photoError.value = null
+    }
+
+    private fun deletePhotoPickedHere(path: String?) {
+        if (path != null && path != initialPendingPhotoPath) {
+            File(path).delete()
+        }
+    }
+
+    /** Form left without saving: a photo picked here is attached to nothing. */
+    override fun onCleared() {
+        if (!isSaved) {
+            deletePhotoPickedHere(_pendingPhotoPath.value)
         }
     }
 
     companion object {
         private const val TAG = "AddRecipeViewModel"
         // user-facing, hence French like the rest of the UI
-        private const val PHOTO_UPLOAD_ERROR_MESSAGE = "Échec de l'envoi de la photo"
+        private const val PHOTO_READ_ERROR_MESSAGE = "Impossible de lire la photo"
     }
 }

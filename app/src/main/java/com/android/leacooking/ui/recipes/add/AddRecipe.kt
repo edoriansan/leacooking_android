@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,14 +82,14 @@ fun AddRecipeScreen(
     val subcategories by viewModel.subcategories.collectAsStateWithLifecycle()
     val availableIngredients by viewModel.ingredients.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
-    val isUploadingPhoto by viewModel.isUploadingPhoto.collectAsStateWithLifecycle()
-    val photoUploadError by viewModel.photoUploadError.collectAsStateWithLifecycle()
+    val recipeImg by viewModel.recipeImg.collectAsStateWithLifecycle()
+    val pendingPhotoPath by viewModel.pendingPhotoPath.collectAsStateWithLifecycle()
+    val photoError by viewModel.photoError.collectAsStateWithLifecycle()
     val initialForm by viewModel.initialForm.collectAsStateWithLifecycle()
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var parts by remember { mutableStateOf("") }
-    var recipeImg by remember { mutableStateOf("") }
     var selectedSubcategoryId by remember { mutableStateOf<String?>(null) }
     val selectedSubcategory = subcategories.firstOrNull { it.id == selectedSubcategoryId }
 
@@ -103,7 +105,6 @@ fun AddRecipeScreen(
         title = form.title
         description = form.description
         parts = form.parts?.toString() ?: ""
-        recipeImg = form.recipeImg ?: ""
         selectedSubcategoryId = form.recipeSubcategoryId
 
         ingredientRows.clear()
@@ -160,10 +161,11 @@ fun AddRecipeScreen(
 
             item {
                 RecipeImagePicker(
-                    recipeImg = recipeImg,
-                    isUploading = isUploadingPhoto,
-                    uploadError = photoUploadError,
-                    onPhotoPicked = { uri -> viewModel.uploadPhoto(uri) { url -> recipeImg = url } }
+                    // a local photo waiting to be uploaded wins over the recipe's uploaded one
+                    photoModel = pendingPhotoPath?.let { File(it) } ?: recipeImg,
+                    error = photoError,
+                    onPhotoPicked = viewModel::onPhotoPicked,
+                    onRemovePhoto = viewModel::removePhoto
                 )
             }
 
@@ -271,7 +273,6 @@ fun AddRecipeScreen(
                     title = title.trim(),
                     description = description.trim().ifBlank { null },
                     parts = parts.toIntOrNull(),
-                    recipeImg = recipeImg.trim().ifBlank { null },
                     recipeSubcategoryId = subcategory.id,
                     ingredientInputs = ingredientInputs,
                     onSaved = { navController.popBackStack() }
@@ -292,51 +293,49 @@ fun AddRecipeScreen(
 
 @Composable
 private fun RecipeImagePicker(
-    recipeImg: String,
-    isUploading: Boolean,
-    uploadError: String?,
-    onPhotoPicked: (Uri) -> Unit
+    photoModel: Any?,
+    error: String?,
+    onPhotoPicked: (Uri, File?) -> Unit,
+    onRemovePhoto: () -> Unit
 ) {
     val context = LocalContext.current
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    // Shows the picked photo right away, independently of the upload — the upload can still be
-    // in flight (or have failed, e.g. offline) while this preview is already visible.
-    var localPreviewUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        uri?.let {
-            localPreviewUri = it
-            onPhotoPicked(it)
-        }
+        uri?.let { onPhotoPicked(it, null) }
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
+        val file = pendingCameraFile ?: return@rememberLauncherForActivityResult
+        pendingCameraFile = null
         if (success) {
-            pendingCameraUri?.let {
-                localPreviewUri = it
-                onPhotoPicked(it)
-            }
+            onPhotoPicked(cameraPhotoUri(context, file), file)
+        } else {
+            file.delete()
         }
+    }
+
+    fun launchCamera() {
+        val file = createCameraPhotoFile(context)
+        pendingCameraFile = file
+        cameraLauncher.launch(cameraPhotoUri(context, file))
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            val uri = createCameraPhotoUri(context)
-            pendingCameraUri = uri
-            cameraLauncher.launch(uri)
+            launchCamera()
         } else {
             Toast.makeText(context, "Permission caméra refusée", Toast.LENGTH_SHORT).show()
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val previewModel = localPreviewUri ?: recipeImg.ifBlank { null }
         val photoSlotShape = RoundedCornerShape(8.dp)
         // Photo slot: empty placeholder until a photo is picked, then its preview.
         // Tapping it opens the gallery, like the "Galerie" button below
@@ -347,12 +346,12 @@ private fun RecipeImagePicker(
                 .clip(photoSlotShape)
                 .background(Color(0xFFF2F2F2))
                 .border(1.dp, Color.LightGray, photoSlotShape)
-                .clickable(enabled = !isUploading) {
+                .clickable {
                     galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (previewModel == null) {
+            if (photoModel == null) {
                 Icon(
                     painter = painterResource(R.drawable.ic_image_placeholder),
                     contentDescription = "Aucune photo",
@@ -361,7 +360,7 @@ private fun RecipeImagePicker(
                 )
             } else {
                 SubcomposeAsyncImage(
-                    model = previewModel,
+                    model = photoModel,
                     contentDescription = "Photo de la recette",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -385,26 +384,37 @@ private fun RecipeImagePicker(
                         else -> SubcomposeAsyncImageContent()
                     }
                 }
+
+                IconButton(
+                    onClick = onRemovePhoto,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(32.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Retirer la photo",
+                        tint = Color.White
+                    )
+                }
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
-                enabled = !isUploading,
                 onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             ) {
                 Text("Galerie")
             }
 
             OutlinedButton(
-                enabled = !isUploading,
                 onClick = {
                     val hasCameraPermission = context.checkSelfPermission(Manifest.permission.CAMERA) ==
                         PackageManager.PERMISSION_GRANTED
                     if (hasCameraPermission) {
-                        val uri = createCameraPhotoUri(context)
-                        pendingCameraUri = uri
-                        cameraLauncher.launch(uri)
+                        launchCamera()
                     } else {
                         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     }
@@ -412,26 +422,21 @@ private fun RecipeImagePicker(
             ) {
                 Text("Appareil photo")
             }
-
-            if (isUploading) {
-                CircularProgressIndicator(modifier = Modifier.height(20.dp))
-            }
         }
 
-        if (uploadError != null) {
-            Text(
-                text = "Échec de l'envoi de la photo : $uploadError. La photo ne sera pas enregistrée avec la recette tant que l'envoi n'a pas réussi.",
-                color = MaterialTheme.colorScheme.error
-            )
+        if (error != null) {
+            Text(text = error, color = MaterialTheme.colorScheme.error)
         }
     }
 }
 
-private fun createCameraPhotoUri(context: android.content.Context): Uri {
+private fun createCameraPhotoFile(context: android.content.Context): File {
     val directory = File(context.cacheDir, "recipe_photos").apply { mkdirs() }
-    val file = File(directory, "${UUID.randomUUID()}.jpg")
-    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    return File(directory, "${UUID.randomUUID()}.jpg")
 }
+
+private fun cameraPhotoUri(context: android.content.Context, file: File): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

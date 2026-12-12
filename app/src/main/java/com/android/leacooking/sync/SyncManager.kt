@@ -199,6 +199,9 @@ class SyncManager @Inject constructor(
                     database.withTransaction {
                         // re-read: the recipe may have been edited while the photo was uploading
                         val current = recipeDao.getRecipeById(recipe.id) ?: return@withTransaction
+                        // the photo was replaced or removed meanwhile: this upload is obsolete (the
+                        // server's orphan cleanup drops the file), don't overwrite the newer choice
+                        if (current.pendingPhotoPath != localPath) return@withTransaction
                         recipeDao.update(current.copy(recipeImg = url, pendingPhotoPath = null))
                         syncQueueDao.insert(
                             SyncQueueEntity(

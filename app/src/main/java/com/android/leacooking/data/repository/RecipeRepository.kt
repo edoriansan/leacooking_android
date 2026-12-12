@@ -113,14 +113,14 @@ class RecipeRepository @Inject constructor(
         database.withTransaction {
             val existing = recipeDao.getRecipeById(recipeId) ?: return@withTransaction
 
-            // A newly picked photo that couldn't be uploaded replaces the previous pending one; an
-            // image changed by any other means (uploaded photo, typed URL) makes the old pending
-            // photo obsolete, otherwise its later upload would overwrite the user's newer choice
-            val newPendingPhotoPath = when {
-                pendingPhotoPath != null -> pendingPhotoPath
-                recipeImg != existing.recipeImg -> null
-                else -> existing.pendingPhotoPath
-            }
+            // The form sends the full photo state it wants: the uploaded image (recipeImg), a local
+            // photo waiting for upload (pendingPhotoPath), or neither when the photo was removed.
+            // If the pending photo it sends is gone, a sync uploaded it while the form was open:
+            // keep the image that upload set instead of dropping it
+            val pendingPhotoUploadedMeanwhile = pendingPhotoPath != null && !File(pendingPhotoPath).exists()
+            val newRecipeImg = if (pendingPhotoUploadedMeanwhile) existing.recipeImg else recipeImg
+            val newPendingPhotoPath = if (pendingPhotoUploadedMeanwhile) existing.pendingPhotoPath else pendingPhotoPath
+            // a replaced or removed photo that never got uploaded is no longer needed
             existing.pendingPhotoPath
                 ?.takeIf { it != newPendingPhotoPath }
                 ?.let { File(it).delete() }
@@ -132,7 +132,7 @@ class RecipeRepository @Inject constructor(
                     title = title,
                     description = description,
                     parts = parts,
-                    recipeImg = recipeImg,
+                    recipeImg = newRecipeImg,
                     pendingPhotoPath = newPendingPhotoPath,
                     recipeSubcategoryId = recipeSubcategoryId,
                     updatedAt = now
