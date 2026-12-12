@@ -507,7 +507,7 @@ private fun IngredientRowEditor(
                 if (isNewIngredient) {
                     // the typed label is already kept as a new ingredient: this just confirms it
                     DropdownMenuItem(
-                        text = { Text("Ajouter « ${query.trim()} »") },
+                        text = { Text("Ajouter « ${query.trim()} »", color = LeaBurgundy) },
                         onClick = { expanded = false }
                     )
                 }
