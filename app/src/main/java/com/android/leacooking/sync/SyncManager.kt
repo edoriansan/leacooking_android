@@ -37,7 +37,8 @@ import javax.inject.Singleton
  * Drives the offline-first sync cycle: push local changes queued in SyncQueue, then pull server
  * changes since the last cursor. Only "recipe" is a push-capable entity (RecipeIngredient rides
  * along inside its parent's payload) — categories/subcategories/ingredients are pull-only
- * reference data and are never read from SyncQueue.
+ * reference data and are never read from SyncQueue. An ingredient created offline from the recipe
+ * form is the exception: its label rides along in the recipe payload and the server creates it.
  */
 @Singleton
 class SyncManager @Inject constructor(
@@ -103,10 +104,14 @@ class SyncManager @Inject constructor(
             val data = if (operation == SyncOperation.DELETE) {
                 null
             } else {
-                val ingredients = recipeIngredientDao.getByRecipeId(recipeId).map {
+                val recipeIngredients = recipeIngredientDao.getByRecipeId(recipeId)
+                val labelsById = ingredientDao.getByIds(recipeIngredients.map { it.ingredientId }.distinct())
+                    .associate { it.id to it.label }
+                val ingredients = recipeIngredients.map {
                     RecipeIngredientSyncPayloadDto(
                         id = it.id,
                         ingredientId = it.ingredientId,
+                        ingredientLabel = labelsById[it.ingredientId],
                         quantity = it.quantity
                     )
                 }

@@ -57,12 +57,15 @@ import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import com.android.leacooking.R
+import com.android.leacooking.data.model.custom.RecipeIngredientInput
 import com.android.leacooking.data.model.room.Ingredient
 import java.io.File
 import java.util.UUID
 
+/** [label] is what's typed; [ingredient] is null while it matches no existing ingredient (new one). */
 private data class IngredientRow(
     val key: Long,
+    val label: String = "",
     val ingredient: Ingredient? = null,
     val quantity: String = ""
 )
@@ -105,7 +108,9 @@ fun AddRecipeScreen(
 
         ingredientRows.clear()
         form.ingredients.forEach { (ingredient, quantity) ->
-            ingredientRows.add(IngredientRow(key = nextRowKey, ingredient = ingredient, quantity = quantity ?: ""))
+            ingredientRows.add(
+                IngredientRow(key = nextRowKey, label = ingredient.label, ingredient = ingredient, quantity = quantity ?: "")
+            )
             nextRowKey += 1
         }
         if (ingredientRows.isEmpty()) {
@@ -203,9 +208,17 @@ fun AddRecipeScreen(
                 IngredientRowEditor(
                     row = row,
                     availableIngredients = availableIngredients,
+                    onLabelChanged = { label ->
+                        val index = ingredientRows.indexOfFirst { it.key == row.key }
+                        if (index >= 0) {
+                            // typing an existing label exactly links that ingredient, anything else is a new one
+                            val match = availableIngredients.firstOrNull { it.label.equals(label.trim(), ignoreCase = true) }
+                            ingredientRows[index] = row.copy(label = label, ingredient = match)
+                        }
+                    },
                     onIngredientSelected = { ingredient ->
                         val index = ingredientRows.indexOfFirst { it.key == row.key }
-                        if (index >= 0) ingredientRows[index] = row.copy(ingredient = ingredient)
+                        if (index >= 0) ingredientRows[index] = row.copy(label = ingredient.label, ingredient = ingredient)
                     },
                     onQuantityChanged = { quantity ->
                         val index = ingredientRows.indexOfFirst { it.key == row.key }
@@ -243,8 +256,16 @@ fun AddRecipeScreen(
                     return@Button
                 }
 
-                val selectedIngredients = ingredientRows
-                    .mapNotNull { row -> row.ingredient?.let { it.id to row.quantity.ifBlank { null } } }
+                // a typed label matching no ingredient is kept: the repository creates that ingredient
+                val ingredientInputs = ingredientRows
+                    .filter { it.label.isNotBlank() }
+                    .map { row ->
+                        RecipeIngredientInput(
+                            ingredientId = row.ingredient?.id,
+                            label = row.label.trim(),
+                            quantity = row.quantity.ifBlank { null }
+                        )
+                    }
 
                 viewModel.saveRecipe(
                     title = title.trim(),
@@ -252,7 +273,7 @@ fun AddRecipeScreen(
                     parts = parts.toIntOrNull(),
                     recipeImg = recipeImg.trim().ifBlank { null },
                     recipeSubcategoryId = subcategory.id,
-                    selectedIngredients = selectedIngredients,
+                    ingredientInputs = ingredientInputs,
                     onSaved = { navController.popBackStack() }
                 )
             },
@@ -417,18 +438,20 @@ private fun createCameraPhotoUri(context: android.content.Context): Uri {
 private fun IngredientRowEditor(
     row: IngredientRow,
     availableIngredients: List<Ingredient>,
-    onIngredientSelected: (Ingredient?) -> Unit,
+    onLabelChanged: (String) -> Unit,
+    onIngredientSelected: (Ingredient) -> Unit,
     onQuantityChanged: (String) -> Unit,
     onRemove: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var query by remember(row.ingredient) { mutableStateOf(row.ingredient?.label ?: "") }
+    val query = row.label
+    val isNewIngredient = query.isNotBlank() && row.ingredient == null
 
     val filteredIngredients = remember(query, availableIngredients) {
         if (query.isBlank()) {
             availableIngredients
         } else {
-            availableIngredients.filter { it.label.contains(query, ignoreCase = true) }
+            availableIngredients.filter { it.label.contains(query.trim(), ignoreCase = true) }
         }
     }
 
@@ -445,27 +468,35 @@ private fun IngredientRowEditor(
             OutlinedTextField(
                 value = query,
                 onValueChange = { value ->
-                    query = value
+                    onLabelChanged(value)
                     expanded = true
-                    if (row.ingredient != null && value != row.ingredient.label) {
-                        onIngredientSelected(null)
-                    }
                 },
                 label = { Text("Ingrédient") },
+                supportingText = if (isNewIngredient) {
+                    { Text("Nouvel ingrédient") }
+                } else {
+                    null
+                },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .menuAnchor(MenuAnchorType.PrimaryEditable)
             )
             ExposedDropdownMenu(
-                expanded = expanded && filteredIngredients.isNotEmpty(),
+                expanded = expanded && (filteredIngredients.isNotEmpty() || isNewIngredient),
                 onDismissRequest = { expanded = false }
             ) {
+                if (isNewIngredient) {
+                    // the typed label is already kept as a new ingredient: this just confirms it
+                    DropdownMenuItem(
+                        text = { Text("Ajouter « ${query.trim()} »") },
+                        onClick = { expanded = false }
+                    )
+                }
                 filteredIngredients.forEach { ingredient ->
                     DropdownMenuItem(
                         text = { Text(ingredient.label) },
                         onClick = {
-                            query = ingredient.label
                             onIngredientSelected(ingredient)
                             expanded = false
                         }

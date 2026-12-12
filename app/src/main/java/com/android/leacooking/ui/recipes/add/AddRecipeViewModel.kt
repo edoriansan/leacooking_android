@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.android.leacooking.data.model.custom.RecipeIngredientInput
 import com.android.leacooking.data.model.room.Ingredient
 import com.android.leacooking.data.model.room.RecipeSubcategory
 import com.android.leacooking.data.repository.IngredientRepository
@@ -102,7 +103,7 @@ class AddRecipeViewModel @Inject constructor(
         parts: Int?,
         recipeImg: String?,
         recipeSubcategoryId: String,
-        selectedIngredients: List<Pair<String, String?>>,
+        ingredientInputs: List<RecipeIngredientInput>,
         onSaved: () -> Unit
     ) {
         if (_isSaving.value) return
@@ -120,7 +121,7 @@ class AddRecipeViewModel @Inject constructor(
                         recipeImg = recipeImg,
                         pendingPhotoPath = _pendingPhotoPath.value,
                         recipeSubcategoryId = recipeSubcategoryId,
-                        ingredients = selectedIngredients
+                        ingredientInputs = ingredientInputs
                     )
                 } else {
                     recipeRepository.createRecipe(
@@ -130,7 +131,7 @@ class AddRecipeViewModel @Inject constructor(
                         recipeImg = recipeImg,
                         pendingPhotoPath = _pendingPhotoPath.value,
                         recipeSubcategoryId = recipeSubcategoryId,
-                        ingredients = selectedIngredients
+                        ingredientInputs = ingredientInputs
                     )
                 }
                 withContext(Dispatchers.Main) { onSaved() }

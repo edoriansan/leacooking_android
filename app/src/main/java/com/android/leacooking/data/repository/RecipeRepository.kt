@@ -3,11 +3,14 @@ package com.android.leacooking.data.repository
 import android.content.Context
 import androidx.room.withTransaction
 import com.android.leacooking.data.LeaCookingDatabase
+import com.android.leacooking.data.dao.IngredientDao
 import com.android.leacooking.data.dao.RecipeDao
 import com.android.leacooking.data.dao.RecipeIngredientDao
 import com.android.leacooking.data.dao.SyncQueueDao
 import com.android.leacooking.data.model.custom.FullRecipe
+import com.android.leacooking.data.model.custom.RecipeIngredientInput
 import com.android.leacooking.data.model.custom.RecipePreview
+import com.android.leacooking.data.model.room.Ingredient
 import com.android.leacooking.data.model.room.Recipe
 import com.android.leacooking.data.model.room.RecipeIngredient
 import com.android.leacooking.data.model.room.SyncQueueEntity
@@ -30,6 +33,7 @@ class RecipeRepository @Inject constructor(
     private val database: LeaCookingDatabase,
     private val recipeDao: RecipeDao,
     private val recipeIngredientDao: RecipeIngredientDao,
+    private val ingredientDao: IngredientDao,
     private val syncQueueDao: SyncQueueDao
 ) {
     suspend fun getFullRecipe(recipeId: String): FullRecipe = recipeDao.getFullRecipe(recipeId)
@@ -42,7 +46,6 @@ class RecipeRepository @Inject constructor(
     /** Matches the query against recipe titles and ingredient labels. */
     suspend fun searchRecipes(query: String): List<RecipePreview> = recipeDao.searchRecipesByIngredient(query)
 
-    /** ingredients: ingredientId -> quantity */
     suspend fun createRecipe(
         title: String,
         description: String?,
@@ -50,12 +53,13 @@ class RecipeRepository @Inject constructor(
         recipeImg: String?,
         pendingPhotoPath: String?,
         recipeSubcategoryId: String,
-        ingredients: List<Pair<String, String?>>
+        ingredientInputs: List<RecipeIngredientInput>
     ): String {
         val recipeId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
 
         database.withTransaction {
+            val ingredients = resolveIngredients(ingredientInputs, now)
             recipeDao.insert(
                 Recipe(
                     id = recipeId,
@@ -94,7 +98,6 @@ class RecipeRepository @Inject constructor(
         return recipeId
     }
 
-    /** ingredients: ingredientId -> quantity */
     suspend fun updateRecipe(
         recipeId: String,
         title: String,
@@ -103,7 +106,7 @@ class RecipeRepository @Inject constructor(
         recipeImg: String?,
         pendingPhotoPath: String?,
         recipeSubcategoryId: String,
-        ingredients: List<Pair<String, String?>>
+        ingredientInputs: List<RecipeIngredientInput>
     ) {
         val now = System.currentTimeMillis()
 
@@ -136,6 +139,7 @@ class RecipeRepository @Inject constructor(
                 )
             )
 
+            val ingredients = resolveIngredients(ingredientInputs, now)
             val currentIngredients = recipeIngredientDao.getByRecipeId(recipeId)
             val currentByIngredientId = currentIngredients.associateBy { it.ingredientId }
             val keptIngredientIds = ingredients.map { it.first }.toSet()
@@ -186,6 +190,37 @@ class RecipeRepository @Inject constructor(
         }
 
         SyncScheduler.scheduleAfterWrite(context)
+    }
+
+    /**
+     * Turns the form lines into ingredientId -> quantity pairs, creating locally the ingredients the
+     * user typed but that don't exist yet (reusing one with the same label, case ignored, if any).
+     * They're synced through the recipe payload, which carries their label.
+     */
+    private suspend fun resolveIngredients(
+        inputs: List<RecipeIngredientInput>,
+        now: Long
+    ): List<Pair<String, String?>> {
+        val createdByLabel = mutableMapOf<String, String>()
+        return inputs.map { input ->
+            val ingredientId = input.ingredientId
+                ?: createdByLabel[input.label.lowercase()]
+                ?: ingredientDao.findByLabel(input.label)?.id
+                ?: UUID.randomUUID().toString().also { newId ->
+                    ingredientDao.insert(
+                        Ingredient(
+                            id = newId,
+                            label = input.label,
+                            createdAt = now,
+                            updatedAt = now,
+                            version = 0L,
+                            deleted = false
+                        )
+                    )
+                    createdByLabel[input.label.lowercase()] = newId
+                }
+            ingredientId to input.quantity
+        }
     }
 
     private suspend fun enqueue(recipeId: String, operation: SyncOperation, now: Long) {
