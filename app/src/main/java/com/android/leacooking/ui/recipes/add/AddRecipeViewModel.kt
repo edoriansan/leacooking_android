@@ -86,7 +86,7 @@ class AddRecipeViewModel @Inject constructor(
         val ingredientsById = availableIngredients.associateBy { it.id }
         _initialForm.value = RecipeForm(
             title = fullRecipe.recipe.title,
-            description = fullRecipe.recipe.description,
+            description = fullRecipe.recipe.description.orEmpty(),
             parts = fullRecipe.recipe.parts,
             recipeImg = fullRecipe.recipe.recipeImg,
             recipeSubcategoryId = fullRecipe.recipe.recipeSubcategoryId,
@@ -98,7 +98,7 @@ class AddRecipeViewModel @Inject constructor(
 
     fun saveRecipe(
         title: String,
-        description: String,
+        description: String?,
         parts: Int?,
         recipeImg: String?,
         recipeSubcategoryId: String,

@@ -160,20 +160,23 @@ fun RecipeScreen(
                         }
                     }
 
-                    item {
-                        TitleWithLine(text = "Recette")
-                    }
-                    item {
-                        Row(
-                            horizontalArrangement = Arrangement.Start,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(32.dp, 8.dp)
-                        ) {
-                            Text(
-                                text = recipe.recipe.description,
-                                fontFamily = customFontFamily,
-                                modifier = Modifier.padding(end = 8.dp)
-                            )
+                    // recipes without steps have a null description: skip the whole section
+                    recipe.recipe.description?.takeIf { it.isNotBlank() }?.let { description ->
+                        item {
+                            TitleWithLine(text = "Recette")
+                        }
+                        item {
+                            Row(
+                                horizontalArrangement = Arrangement.Start,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(32.dp, 8.dp)
+                            ) {
+                                Text(
+                                    text = description,
+                                    fontFamily = customFontFamily,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -269,21 +272,24 @@ fun RecipeScreen(
                     }
                 }
 
-                item {
-                    TitleWithLine(text = "Recette")
-                }
-                item {
-                    Row(
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(32.dp, 8.dp)
-                    ) {
-                        Text(
-                            text = recipe.recipe.description,
-                            fontFamily = customFontFamily,
-                            fontSize = 18.sp,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
+                // recipes without steps have a null description: skip the whole section
+                recipe.recipe.description?.takeIf { it.isNotBlank() }?.let { description ->
+                    item {
+                        TitleWithLine(text = "Recette")
+                    }
+                    item {
+                        Row(
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(32.dp, 8.dp)
+                        ) {
+                            Text(
+                                text = description,
+                                fontFamily = customFontFamily,
+                                fontSize = 18.sp,
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
+                        }
                     }
                 }
             }

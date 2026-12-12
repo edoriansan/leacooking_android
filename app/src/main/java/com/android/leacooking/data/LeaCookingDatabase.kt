@@ -36,7 +36,7 @@ import com.android.leacooking.data.model.room.SyncQueueEntity
     views = [
         IngredientWithQuantity::class
     ],
-    version = 3,
+    version = 1,
     exportSchema = false
 )
 abstract class LeaCookingDatabase : RoomDatabase() {

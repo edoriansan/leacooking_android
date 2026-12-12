@@ -45,7 +45,7 @@ class RecipeRepository @Inject constructor(
     /** ingredients: ingredientId -> quantity */
     suspend fun createRecipe(
         title: String,
-        description: String,
+        description: String?,
         parts: Int?,
         recipeImg: String?,
         pendingPhotoPath: String?,
@@ -98,7 +98,7 @@ class RecipeRepository @Inject constructor(
     suspend fun updateRecipe(
         recipeId: String,
         title: String,
-        description: String,
+        description: String?,
         parts: Int?,
         recipeImg: String?,
         pendingPhotoPath: String?,

@@ -18,7 +18,7 @@ data class Recipe(
     val recipeImg: String?,
 
     @ColumnInfo(name = "description")
-    val description: String,
+    val description: String?,
 
     @ColumnInfo(name = "id_subcategory")
     val recipeSubcategoryId: String,

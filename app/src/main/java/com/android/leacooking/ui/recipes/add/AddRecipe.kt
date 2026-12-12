@@ -248,7 +248,7 @@ fun AddRecipeScreen(
 
                 viewModel.saveRecipe(
                     title = title.trim(),
-                    description = description.trim(),
+                    description = description.trim().ifBlank { null },
                     parts = parts.toIntOrNull(),
                     recipeImg = recipeImg.trim().ifBlank { null },
                     recipeSubcategoryId = subcategory.id,
