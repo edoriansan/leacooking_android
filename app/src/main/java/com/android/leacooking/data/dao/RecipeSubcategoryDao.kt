@@ -16,9 +16,9 @@ interface RecipeSubcategoryDao {
     @Query("SELECT count(*) FROM recipe_subcategory")
     suspend fun countRecipeSubcategories(): Int
 
-    @Query("SELECT * FROM recipe_subcategory")
+    @Query("SELECT * FROM recipe_subcategory WHERE deleted = 0")
     fun getAllRecipeSubcategories(): List<RecipeSubcategory>
 
-    @Query("SELECT * FROM recipe_subcategory WHERE id_category  = :recipeCategoryId")
-    fun getSubcategoriesByCategoryId(recipeCategoryId: Long): List<RecipeSubcategory>
+    @Query("SELECT * FROM recipe_subcategory WHERE id_category = :recipeCategoryId AND deleted = 0")
+    fun getSubcategoriesByCategoryId(recipeCategoryId: String): List<RecipeSubcategory>
 }

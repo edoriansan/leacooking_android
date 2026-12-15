@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.android.leacooking.data.model.custom.FullRecipe
 import com.android.leacooking.data.model.custom.RecipePreview
 import com.android.leacooking.data.model.room.Recipe
@@ -12,26 +13,27 @@ import com.android.leacooking.data.model.room.RecipeIngredient
 
 @Dao
 interface RecipeDao {
+    @Transaction
     @Query("""
-        SELECT r.*, ri.*, i.*, r.id
+        SELECT r.*
         FROM recipe r
-        JOIN recipe_ingredient ri ON ri.id_recipe = ri.id_recipe
-        JOIN ingredient i ON ri.id_ingredient = i.id
-        WHERE r.id = :recipeId
+        WHERE r.id = :recipeId AND r.deleted = 0
     """)
-    suspend fun getFullRecipe(recipeId: Long): FullRecipe
+    suspend fun getFullRecipe(recipeId: String): FullRecipe
 
+    // Bulk overwrite used only when applying server data during a pull — never for local edits,
+    // since REPLACE would clobber an edit still sitting unsynced in the SyncQueue.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(recipe: List<Recipe>)
 
     @Query("SELECT count(*) FROM recipe")
     suspend fun countRecipes(): Int
 
-    @Query("SELECT * FROM recipe")
+    @Query("SELECT * FROM recipe WHERE deleted = 0")
     fun getAllRecipes(): List<Recipe>
 
-    @Query("SELECT id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId FROM recipe WHERE id_subcategory = :recipeSubcategoryId")
-    fun getRecipesBySubcategoryId(recipeSubcategoryId: Long): List<RecipePreview>
+    @Query("SELECT id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId, pending_photo_path AS pendingPhotoPath FROM recipe WHERE id_subcategory = :recipeSubcategoryId AND deleted = 0")
+    fun getRecipesBySubcategoryId(recipeSubcategoryId: String): List<RecipePreview>
 
     @Transaction
     suspend fun insertRecipeIngredients(
@@ -46,16 +48,32 @@ interface RecipeDao {
     suspend fun insertRecipeIngredients(recipeIngredients: List<RecipeIngredient>)
 
     @Query("SELECT * FROM recipe WHERE id = :recipeId")
-    suspend fun getRecipeById(recipeId: Long): Recipe
+    suspend fun getRecipeById(recipeId: String): Recipe?
+
+    @Query("SELECT * FROM recipe WHERE pending_photo_path IS NOT NULL")
+    suspend fun getRecipesWithPendingPhoto(): List<Recipe>
 
     @Query("""
-    SELECT DISTINCT r.id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId 
+    SELECT DISTINCT r.id, title, image_url AS imageUrl, id_subcategory AS recipeSubcategoryId, pending_photo_path AS pendingPhotoPath
     FROM recipe r
     JOIN recipe_ingredient ri ON r.id = ri.id_recipe
     JOIN ingredient i ON ri.id_ingredient = i.id
-    WHERE LOWER(r.title) LIKE LOWER('%' || :query || '%')
-    OR LOWER(i.ingredient_label) LIKE LOWER('%' || :query || '%')
+    WHERE (LOWER(r.title) LIKE LOWER('%' || :query || '%')
+    OR LOWER(i.ingredient_label) LIKE LOWER('%' || :query || '%'))
+    AND r.deleted = 0
     """)
     suspend fun searchRecipesByIngredient(query: String): List<RecipePreview>
 
+    // local-edit path (no REPLACE): used by RecipeRepository so a concurrent pull can't silently
+    // clobber an edit that's still sitting unsynced in the SyncQueue, and vice versa
+    @Insert
+    suspend fun insert(recipe: Recipe)
+
+    @Update
+    suspend fun update(recipe: Recipe)
+
+    // Targeted column update (not a full-row @Update) so acknowledging a push can't overwrite a
+    // local edit made while the request was in flight
+    @Query("UPDATE recipe SET version = :version WHERE id = :recipeId")
+    suspend fun updateVersion(recipeId: String, version: Long)
 }

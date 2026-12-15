@@ -18,7 +18,7 @@ import com.android.leacooking.ui.utils.isLandscape
 @Composable
 fun RecipesScreen(
     modifier: Modifier = Modifier,
-    recipeSubcategoryId: Long,
+    recipeSubcategoryId: String,
     navController: NavController,
     viewModel: RecipesViewModel = hiltViewModel()
 ) {
@@ -41,7 +41,7 @@ fun RecipesScreen(
             Row(modifier = Modifier.fillMaxWidth()) {
                 rowItems.forEach { recipe ->
                     ImageCard(
-                        imageUrl = recipe.imageUrl,
+                        imageUrl = recipe.displayImage,
                         label = recipe.title,
                         modifier = Modifier
                             .weight(1f)

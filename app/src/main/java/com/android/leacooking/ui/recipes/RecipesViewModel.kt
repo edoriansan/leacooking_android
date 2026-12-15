@@ -2,8 +2,8 @@ package com.android.leacooking.ui.recipes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.android.leacooking.data.dao.RecipeDao
 import com.android.leacooking.data.model.custom.RecipePreview
+import com.android.leacooking.data.repository.RecipeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +15,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class RecipesViewModel @Inject constructor(
-    private val recipeDao: RecipeDao
+    private val recipeRepository: RecipeRepository
 ) : ViewModel() {
 
     private val _recipes = MutableStateFlow<List<RecipePreview>>(emptyList())
@@ -24,11 +24,11 @@ class RecipesViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    fun loadRecipes(recipeSubcategoryId: Long) {
+    fun loadRecipes(recipeSubcategoryId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
             try {
-                val result = recipeDao.getRecipesBySubcategoryId(recipeSubcategoryId)
+                val result = recipeRepository.getRecipesBySubcategoryId(recipeSubcategoryId)
                 _recipes.value = result
             } finally {
                 _isLoading.value = false
