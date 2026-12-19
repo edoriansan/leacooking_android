@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,7 +23,7 @@ import coil.compose.SubcomposeAsyncImageContent
 import com.android.leacooking.ui.theme.customFontFamily
 
 @Composable
-fun ImageCard(imageUrl: String?, label: String, modifier: Modifier, fontSize: TextUnit = 30.sp) {
+fun ImageCard(imageUrl: String?, label: String, modifier: Modifier, fontSize: TextUnit = 20.sp) {
     Card(
         modifier = modifier.shadow(8.dp),
         shape = MaterialTheme.shapes.medium,
@@ -68,7 +69,8 @@ fun ImageCard(imageUrl: String?, label: String, modifier: Modifier, fontSize: Te
                     text = label.uppercase(),
                     color = Color.White,
                     fontSize = fontSize,
-                    fontFamily = customFontFamily
+                    fontFamily = customFontFamily,
+                    textAlign = TextAlign.Center
                 )
             }
         }

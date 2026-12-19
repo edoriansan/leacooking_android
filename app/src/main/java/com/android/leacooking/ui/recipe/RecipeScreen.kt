@@ -1,5 +1,6 @@
 package com.android.leacooking.ui.recipe
 
+import com.android.leacooking.ui.theme.LeaBurgundy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +43,7 @@ fun RecipeScreen(
         viewModel.loadRecipe(recipeId)
     }
 
+    val BOTTOM_CONTENT_PADDING = 32.dp
     val recipe by viewModel.recipe.collectAsStateWithLifecycle()
     val isLandscape = isLandscape()
     // hidden on the "recipe not found" placeholder, which has no id
@@ -92,6 +94,7 @@ fun RecipeScreen(
                         .weight(4f)
                         .fillMaxHeight()
                         .background(Color.White),
+                    contentPadding = PaddingValues(bottom = BOTTOM_CONTENT_PADDING),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -182,35 +185,39 @@ fun RecipeScreen(
                 }
             }
         } else {
-            SubcomposeAsyncImage(
-                model = recipe.recipe.displayImage,
-                contentDescription = "Image de la recette",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                when (painter.state) {
-                    is coil.compose.AsyncImagePainter.State.Error -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.LightGray)
-                        )
-                    }
-                    else -> SubcomposeAsyncImageContent()
-                }
-            }
-
             LazyColumn(
-                modifier = Modifier.fillMaxSize().weight(3f).background(Color.White),
+                modifier = Modifier.fillMaxSize().background(Color.White),
+                contentPadding = PaddingValues(bottom = BOTTOM_CONTENT_PADDING),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // The image scrolls away with the rest of the recipe instead of staying pinned on top
+                item {
+                    SubcomposeAsyncImage(
+                        model = recipe.recipe.displayImage,
+                        contentDescription = "Image de la recette",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillParentMaxHeight(0.25f)
+                    ) {
+                        when (painter.state) {
+                            is coil.compose.AsyncImagePainter.State.Error -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.LightGray)
+                                )
+                            }
+                            else -> SubcomposeAsyncImageContent()
+                        }
+                    }
+                }
+
                 item {
                     Text(
                         text = recipe.recipe.title,
                         fontFamily = customFontFamily,
-                        fontSize = 40.sp,
+                        fontSize = 30.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .background(Color(251,194,181))
@@ -287,7 +294,7 @@ fun RecipeScreen(
                                 text = description,
                                 fontFamily = customFontFamily,
                                 fontSize = 18.sp,
-                                modifier = Modifier.padding(end = 8.dp)
+                                textAlign = TextAlign.Justify
                             )
                         }
                     }
@@ -300,10 +307,10 @@ fun RecipeScreen(
 @Composable
 private fun RecipeActions(onEditClick: () -> Unit, onDeleteClick: () -> Unit) {
     IconButton(onClick = onEditClick) {
-        Icon(imageVector = Icons.Default.Edit, contentDescription = "Modifier la recette")
+        Icon(imageVector = Icons.Default.Edit, contentDescription = "Modifier la recette", tint = LeaBurgundy)
     }
     IconButton(onClick = onDeleteClick) {
-        Icon(imageVector = Icons.Default.Delete, contentDescription = "Supprimer la recette")
+        Icon(imageVector = Icons.Default.Delete, contentDescription = "Supprimer la recette", tint = LeaBurgundy)
     }
 }
 
@@ -320,7 +327,7 @@ private fun DeleteRecipeDialog(recipeTitle: String, onConfirm: () -> Unit, onDis
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annuler")
+                Text("Annuler", color = LeaBurgundy)
             }
         }
     )
